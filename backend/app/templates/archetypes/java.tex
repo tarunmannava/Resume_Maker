@@ -85,7 +85,7 @@
   \textbf{Software Engineer} \\[4pt]
   \small
   \resumeHeadingContact \\[4pt]
-  \textit{Full Stack Software Engineer with 3+ years of experience building high-throughput microservices in Java 11/17 and Spring Boot alongside responsive React/TypeScript frontends. Proven track record in relational and NoSQL database optimization (PostgreSQL, MongoDB, SQL Server), event-driven messaging with RabbitMQ, and building AI-assisted solutions with AI-in-the-loop validation and custom AI skills.}
+  \textit{Software Engineer with 4+ years of professional experience building scalable backend systems with Java, Spring Boot, and Python. Experienced in microservices, distributed systems, asynchronous processing, database optimization, AWS, and AI-assisted software development.}
 \end{center}
 
 \vspace{-10pt}
@@ -97,8 +97,8 @@
     \textbf{Backend \& Frameworks:} Spring Boot 3, Spring MVC, Spring Security, Spring Data JPA, Hibernate, jOOQ, FastAPI, REST APIs, Microservices \\[1pt]
     \textbf{AI Developer Tools \& GenAI:} Claude Code, Cursor, GitHub Copilot, LLMs, RAG, LangGraph, LangChain, Multi-Agent Systems, Model Context Protocol (MCP), Prompt Engineering \\[1pt]
     \textbf{Messaging \& Distributed Systems:} RabbitMQ, Redis, CompletableFuture, Asynchronous Processing, Event-Driven Architecture \\[1pt]
-    \textbf{Databases \& Cloud:} PostgreSQL, MongoDB, SQL Server, AWS (EC2, S3, RDS, Cognito), GCP, Azure, Cloudflare R2, Docker, Kubernetes, Linux, GitHub Actions, CI/CD \\[1pt]
-    \textbf{Testing, Frontend \& Practices:} JUnit 5, Mockito, Pytest, Postman, React 18, HTML5, CSS3, Agile/Scrum, Code Review, System Design, Git
+    \textbf{Databases \& Cloud:} PostgreSQL, MongoDB, SQL Server, AWS (ECS, CloudWatch, EC2, S3, RDS, Cognito), GCP, Azure, Cloudflare R2, Docker, Kubernetes, Linux, Jenkins, GitHub Actions, CI/CD \\[1pt]
+    \textbf{Testing, Frontend \& Practices:} JUnit 5, Mockito, Pytest, Postman, React 18, Angular, HTML5, CSS3, Agile/Scrum, Code Review, System Design, Git
   }}
 \end{itemize}
 
@@ -106,24 +106,37 @@
 \resumeSubHeadingListStart
 
   \resumeSubheading
-    {University of South Florida}{Graduate Research Assistant, Software Engineer}{Jan 2025}{May 2026}
+    {GoSpace}{Software Engineer}{Sep 2026}{Present}
+  \resumeItemListStart
+    \resumeItem{Engineered an interactive spatial site-planning tool in React 19, TypeScript, and Zustand, enabling field electricians and project managers to overlay EV chargers, electrical panels, conduit runs, and ADA stalls directly onto aerial site imagery.}
+    \resumeItem{Developed RESTful backend microservices using Java 17 and Spring Boot to digitize EV charger intake surveys across 7 compliance sections (breaker panel schedules, transformer kVA, conduit trenching, and utility demand).}
+    \resumeItem{Designed PostgreSQL schemas combining relational tables with JSONB to persist semi-structured electrical checklist payloads and canvas coordinate documents, utilizing Spring Data JPA and composite indexing for sub-50ms query lookups.}
+    \resumeItem{Implemented an automated document pipeline using AWS S3 with presigned URLs to handle direct mobile uploads of high-resolution site photos and utility bills, containerizing services with Docker and generating permit-ready vector PDF exhibits.}
+  \resumeItemListEnd
+
+  \resumeSubheading
+    {University of South Florida}{Software Engineer}{Jan 2025}{May 2026}
   \resumeItemListStart
     \resumeItem{Prototyped a Behavioral Health Workflow Platform supporting session tracking, therapist workflows, and clinic resource utilization for behavioral health services.}
     \resumeItem{Engineered Java 17 and Spring Boot microservices to model therapist productivity, billable vs. non-billable hours, session activity, and physical room utilization across daily, weekly, and monthly reporting periods.}
     \resumeItem{Built PostgreSQL data pipelines using jOOQ to organize session and operational data for utilization and financial analysis.}
-    \resumeItem{Implemented AWS Cognito and PostgreSQL synchronization for role-based access, therapist accounts, and administrator profiles within the prototype.}
+    \resumeItem{Implemented AWS Cognito and PostgreSQL synchronization for role-based access across 7 user roles (patient, BCBA, BA, org owner, scheduler, admin, system admin) within the prototype.}
     \resumeItem{Designed session lifecycle workflows with state transitions, automated status restoration, granular session activity auditing, and Excel data exports using Apache POI.}
     \resumeItem{Built React 18 and TypeScript dashboards with utilization metrics, Recharts trend visualizations, and custom date-range reporting.}
     \resumeItem{Developed JUnit 5 and Mockito test suites to validate backend workflows, data processing, and session state transitions.}
+    \resumeItem{Containerized application services with Docker and automated build, test, and deployment through GitHub Actions CI/CD pipelines.}
   \resumeItemListEnd
 
   \resumeSubheading
     {Cognizant Technology Solutions}{Software Development Engineer}{Feb 2022}{Aug 2024}
   \resumeItemListStart
     \resumeItem{Developed Java 11 and Spring Boot microservices for policy onboarding and validation on a healthcare insurance platform, exposing REST APIs and persisting client metadata in MongoDB and relational records in SQL Server at 20K+ peak hourly requests.}
-    \resumeItem{Eliminated N+1 query patterns in policy audit and reporting endpoints by replacing per-row lookups with batched Spring Data JPA/Hibernate fetches and composite indexes across PostgreSQL and SQL Server, collapsing dozens of queries per request into single-digit round trips.}
+    \resumeItem{Eliminated N+1 query patterns in policy audit and reporting endpoints by replacing per-row lookups with batched Spring Data JPA/Hibernate fetches and composite indexes across PostgreSQL and SQL Server, collapsing dozens of queries per request into single-digit round trips and cutting query time by ~70\% (from ~1s to ~300ms).}
     \resumeItem{Implemented multi-tier Redis caching with deploy-time warm-up for policy reference data, moving the bulk of read traffic off SQL Server during peak onboarding windows.}
-    \resumeItem{Parallelized validation workflows with CompletableFuture and ExecutorService, replacing sequential downstream calls with concurrent execution so end-to-end validation time tracked the slowest validator instead of the sum.}
+    \resumeItem{Monitored microservice health and debugged production issues using AWS CloudWatch logs and metrics.}
+    \resumeItem{Supported DevOps practices by containerizing backend services with Docker and deploying them to AWS ECS, enabling consistent multi-region rollouts.}
+    \resumeItem{Extended the team's existing Jenkins CI/CD pipelines for build, test, and deployment of backend microservices.}
+    \resumeItem{Parallelized validation workflows with CompletableFuture and ExecutorService, replacing sequential downstream calls with concurrent execution so end-to-end validation time tracked the slowest validator instead of the sum, cutting latency by ~65\% (from ~2s to ~700ms).}
     \resumeItem{Refactored duplicate business logic across 8+ microservices into shared Spring Boot service-layer components with centralized exception handling and Spring MVC request validation.}
     \resumeItem{Secured REST endpoints with Spring Security OAuth2 and AWS Cognito, implementing JWT authentication and role-based access control for enterprise IAM.}
     \resumeItem{Developed JUnit 5 and Mockito test suites covering business-critical onboarding and validation workflows, raising backend coverage to 70\%.}
@@ -158,6 +171,8 @@
 \resumeSubHeadingListStart
   \resumeSubheading
     {University of South Florida, Tampa}{Master of Science, Computer Science}{Aug 2024}{May 2026}
+  \resumeSubheading
+    {V R Siddhartha Engineering College, Vijayawada, India}{Bachelor of Technology, Computer Science}{Aug 2018}{May 2022}
 \resumeSubHeadingListEnd
 
 \section{CERTIFICATIONS}

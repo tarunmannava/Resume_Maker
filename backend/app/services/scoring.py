@@ -38,6 +38,7 @@ EQUIVALENTS: dict[str, list[str]] = {
     "ingestion": ["data ingestion", "data pipeline", "web scraping", "webhook", "rabbitmq", "fastapi"],
     "web scraping": ["data ingestion", "scraping", "beautifulsoup", "requests", "playwright", "python", "fastapi"],
     "backend": ["fastapi", "spring boot", "rest api", "microservices", "python", "java", "node.js"],
+    "apis": ["api", "rest api", "fastapi", "graphql"],
     "data quality": ["validation", "pydantic", "pytest", "unit testing", "data processing", "sql"],
     "structured data": ["postgresql", "sql", "relational database", "json", "pydantic", "sqlalchemy"],
     "open source": ["github", "git", "side projects", "portfolio"],
@@ -51,7 +52,13 @@ EQUIVALENTS: dict[str, list[str]] = {
     # Reporting & BI Equivalents
     "power bi": ["tableau", "data visualization", "reporting", "dashboards", "sql"],
     "tableau": ["power bi", "data visualization", "reporting", "dashboards", "sql"],
-    "data modeling": ["database design", "schema design", "relational database", "entity framework", "sql"],
+    "data modeling": ["database design", "schema design", "relational database", "relational data model", "entity framework", "sql"],
+    "relational data model": ["relational database", "data modeling", "postgresql", "sql", "schema design", "orm"],
+    "relational database": ["relational data model", "postgresql", "mysql", "sql server", "sql"],
+    "data validation": ["validation", "pydantic", "zod", "joi", "request validation"],
+    "automated testing": ["unit testing", "integration testing", "pytest", "junit", "jest", "xunit"],
+    "debugging": ["troubleshooting", "root cause analysis", "cloudwatch", "logging"],
+    "code review": ["pull request", "pull requests", "peer review"],
     "data dictionary": ["data modeling", "schema design", "database documentation", "metadata"],
     "systems analysis": ["system design", "requirements gathering", "software engineering", "architecture"],
     # AI Engineering Equivalents

@@ -10,11 +10,16 @@ async function initPopup() {
   const tabs = await chrome.tabs.query({ active: true, currentWindow: true });
   activeTab = tabs[0];
 
-  if (!activeTab || !activeTab.url || !activeTab.url.includes("hiringcafe.com")) {
+  const isHiringCafe =
+    activeTab &&
+    activeTab.url &&
+    (activeTab.url.includes("hiringcafe.com") || activeTab.url.includes("hiring.cafe"));
+
+  if (!isHiringCafe) {
     captureBtn.disabled = true;
     hostBadge.textContent = "Inactive";
     hostBadge.style.color = "#f87171";
-    statusText.textContent = "Please open a HiringCafe search page before capturing.";
+    statusText.textContent = "Please open a HiringCafe page before capturing.";
     statusText.className = "status-text";
     return;
   }

@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "HiringCafe Job Queue Capture",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Capture jobs from logged-in HiringCafe tab and queue them in Resume Maker for automated AI screening and DOCX tailoring.",
   "permissions": [
     "activeTab",
@@ -9,6 +9,9 @@
   ],
   "host_permissions": [
     "https://hiringcafe.com/*",
+    "https://*.hiringcafe.com/*",
+    "https://hiring.cafe/*",
+    "https://*.hiring.cafe/*",
     "http://localhost:8000/*"
   ],
   "background": {

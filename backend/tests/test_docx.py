@@ -205,8 +205,8 @@ def test_docx_real_resume_file_conversion(tmp_path: Path):
     assert "Tarun Mannava" in full_text
     assert "Cognizant Technology Solutions" in full_text
     assert "SkillBeacon" in full_text
-    assert "CERTIFICATIONS" in full_text
-    assert "AWS Certified Cloud Practitioner" in full_text
+    assert "AutoDocs" in full_text
+    assert "TECHNICAL SKILLS" in full_text
 
 
 def test_date_foldered_docx_compilation_and_download():

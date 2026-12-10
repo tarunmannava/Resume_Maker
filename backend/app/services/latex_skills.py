@@ -247,7 +247,13 @@ def enforce_reverse_chronological_experience(latex: str) -> str:
         return latex
 
     header, body, footer = exp_match.groups()
-    entries = [e for e in re.split(r"(?=\\resumeSubheading)", body) if e.strip()]
+    uncommented_body = "\n".join(
+        ln for ln in body.splitlines() if not ln.lstrip().startswith("%")
+    )
+    entries = [
+        e for e in re.split(r"(?m)(?=^[ \t]*\\resume(?:Subheading|JobHeading))", uncommented_body)
+        if e.strip()
+    ]
     usf_entry = [e for e in entries if "University of South Florida" in e or "South Florida" in e]
     cog_entry = [e for e in entries if "Cognizant" in e]
     other_entries = [e for e in entries if e not in usf_entry and e not in cog_entry]

@@ -444,6 +444,31 @@ def _parse_subheading(doc: Document, args: list[str], *, section_title: str = ""
     org, title, start, end = args[:4]
     
     if section_title.upper() == "EDUCATION":
+        # Support both:
+        # 1) sb2nov 4-arg format: {Institution}{Location}{Degree}{Dates}
+        # 2) legacy 4-arg format: {Institution}{Degree}{Start}{End}
+        is_sb2nov_edu = (
+            ("--" in end or "–" in end)
+            and not re.search(r"\b(?:19|20)\d{2}\b", start)
+        )
+        if is_sb2nov_edu:
+            institution, location, degree, dates = org, title, start, end
+            p1 = doc.add_paragraph()
+            p1.paragraph_format.tab_stops.add_tab_stop(Inches(7.5), WD_TAB_ALIGNMENT.RIGHT)
+            p1.paragraph_format.space_before = Pt(1)
+            _add_formatted_runs(p1, institution, base_size=9.5, default_bold=True)
+            if location.strip():
+                _add_formatted_runs(p1, f", {location.strip()}", base_size=9.5, default_bold=False)
+            p1.add_run("\t")
+            r_date = p1.add_run(_clean_latex_noise(dates).strip().replace("--", "–"))
+            r_date.bold = True
+            r_date.font.size = Pt(9.5)
+
+            p2 = doc.add_paragraph()
+            p2.paragraph_format.space_after = Pt(1)
+            _add_formatted_runs(p2, degree, base_size=9.5, default_italic=True)
+            return
+
         # Line 1: Institution (Left) + Dates (Right)
         p1 = doc.add_paragraph()
         p1.paragraph_format.tab_stops.add_tab_stop(Inches(7.5), WD_TAB_ALIGNMENT.RIGHT)
@@ -476,6 +501,28 @@ def _parse_subheading(doc: Document, args: list[str], *, section_title: str = ""
         r_date.bold = True
         r_date.font.size = Pt(9.5)
         p.paragraph_format.space_after = Pt(1)
+
+
+def _parse_job_heading(doc: Document, args: list[str]) -> None:
+    """Parse 3-arg \\resumeJobHeading{Company}{Title}{Dates} with right-aligned dates."""
+    if len(args) < 3:
+        return
+    org, title, dates = args[:3]
+    p = doc.add_paragraph()
+    p.paragraph_format.tab_stops.add_tab_stop(Inches(7.5), WD_TAB_ALIGNMENT.RIGHT)
+    p.paragraph_format.space_before = Pt(1)
+
+    _add_formatted_runs(p, org, base_size=9.5, default_bold=True)
+    if title.strip():
+        p.add_run(" | ")
+        _add_formatted_runs(p, title, base_size=9.5, default_bold=True, default_italic=True)
+
+    p.add_run("\t")
+    date_str = _clean_latex_noise(dates).strip().replace("--", "–")
+    r_date = p.add_run(date_str)
+    r_date.bold = True
+    r_date.font.size = Pt(9.5)
+    p.paragraph_format.space_after = Pt(1)
 
 
 def _parse_project(doc: Document, args: list[str]) -> None:
@@ -546,6 +593,7 @@ def _parse_section_content(doc: Document, content: str, *, section_title: str) -
     content = _strip_latex_environments(content)
     macros = [
         "resumeSubheading",
+        "resumeJobHeading",
         "resumeProject",
         "resumeProjectHeading",
         "resumeItem",
@@ -570,6 +618,8 @@ def _parse_section_content(doc: Document, content: str, *, section_title: str) -
         args = _split_macro_args(content[next_pos:], next_macro)
         if next_macro == "resumeSubheading":
             _parse_subheading(doc, args, section_title=section_title)
+        elif next_macro == "resumeJobHeading":
+            _parse_job_heading(doc, args)
         elif next_macro in {"resumeProject", "resumeProjectHeading"}:
             _parse_project(doc, args)
         elif next_macro == "resumeItem" and args:

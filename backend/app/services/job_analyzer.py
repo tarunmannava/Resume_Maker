@@ -52,7 +52,7 @@ def normalize_target_stack(stack: str | None) -> str | None:
     s = stack.strip().lower()
     if s in ("dotnet", "java", "node", "python", "ai"):
         return s
-    if s in ("c#", "csharp", ".net", "c#/.net", "asp.net"):
+    if s in ("c#", "csharp", ".net", "c#/.net", "c#.net", "c# .net", "asp.net", "dot net", ".net core"):
         return "dotnet"
     if s in ("typescript", "javascript", "react", "fullstack", "full stack", "frontend"):
         return "node"
@@ -112,11 +112,12 @@ def detect_details_with_ai(
         "You are a recruiting intelligence assistant. Analyze the job description and optional company context.\n"
         "1. Identify the role category. It MUST be exactly one of: 'Software Engineer', 'AI Engineer', 'AI Support', 'ML Engineer'.\n"
         "2. Identify the primary technical stack. It MUST be exactly one of: 'python', 'java', 'dotnet', 'node', 'ai', or null if not clear.\n"
-        "   - 'dotnet': C#, .NET, ASP.NET Core, Entity Framework, SQL Server, etc.\n"
+        "   - 'dotnet': C#, .NET, dot net, ASP.NET Core, Entity Framework, SQL Server, etc.\n"
         "   - 'java': Java, Spring Boot, Spring MVC, Hibernate, JVM microservices, etc.\n"
         "   - 'node': Node.js, TypeScript, JavaScript, React, Next.js, Express, etc.\n"
         "   - 'python': Python, FastAPI, Django, Flask, AsyncIO, SQLAlchemy, etc.\n"
         "   - 'ai': Generative AI, LLMs, RAG, LangChain, LangGraph, Machine Learning, Deep Learning, etc.\n"
+        "   - IMPORTANT: Prioritize REQUIRED / core skills over Nice-To-Haves / Preferred / Plus. If C# / .NET is required and Java is only a plus / nice-to-have, return 'dotnet'.\n"
         f"3. Identify the company's PRIMARY business industry. It MUST be exactly one of: {industry_enum}, or null.\n"
         "   - Infer from what the company sells or regulates (e.g. hospital → Healthcare, bank → Fintech), NOT from generic tech words.\n"
         "   - Do NOT classify as Healthcare for 'health checks' or uptime. Do NOT classify as Cybersecurity for app login/JWT/Spring Security alone.\n"
@@ -215,6 +216,79 @@ def resolve_industry(
     return "General Technology", 0.0, "default"
 
 
+def _score_stack_patterns(
+    job_description: str,
+    role_name: str | None = None,
+) -> dict[str, float]:
+    """Score each archetype across weighted JD sections (Required > body > Nice-to-Have)."""
+    dotnet_patterns = [
+        r"(?:^|[^a-z0-9])\.net\b",
+        r"(?:^|[^a-z0-9])c#(?=$|[^a-z0-9])",
+        r"\basp\.net\b",
+        r"\bentity\s+framework\b",
+        r"\blinq\b",
+        r"\bsql\s+server\b",
+        r"\bdotnet\b",
+        r"\bdot\s+net\b",
+        r"\bcsharp\b",
+        r"\brazor\b",
+        r"\bnunit\b",
+        r"\bxunit\b",
+        r"\bblazor\b",
+    ]
+    ai_patterns = [r"\bllm\b", r"\bllms\b", r"\brag\b", r"\blangchain\b", r"\bvector search\b", r"\bvector database\b", r"\bembeddings\b", r"\blanggraph\b", r"\bllamaindex\b"]
+    java_patterns = [r"\bjava\b(?!script)", r"\bspring\s+boot\b", r"\bspring\s+framework\b", r"\bj2ee\b", r"\bjdbc\b", r"\bhibernate\b", r"\bmaven\b", r"\bgradle\b"]
+    node_patterns = [r"\bnode\.?js\b", r"\breact\.?js\b", r"\breact\b", r"\btypescript\b", r"\bexpress\.?js\b", r"\bfastify\b", r"\bnext\.?js\b", r"\bnpm\b"]
+    python_patterns = [r"\bpython\b", r"\bfastapi\b", r"\bdjango\b", r"\bflask\b", r"\bpandas\b", r"\bnumpy\b", r"\bpytorch\b", r"\btensorflow\b", r"\bscikit-learn\b"]
+
+    pattern_map = {
+        "dotnet": dotnet_patterns,
+        "ai": ai_patterns,
+        "java": java_patterns,
+        "node": node_patterns,
+        "python": python_patterns,
+    }
+    scores: dict[str, float] = {k: 0.0 for k in pattern_map}
+
+    req_header_re = re.compile(
+        r"^\s*(?:required|minimum|basic)\s+(?:education|qualifications?|skills|requirements?)|^\s*requirements?\b|^\s*what\s+you(?:'ll|\s+will)?\s+need",
+        re.IGNORECASE,
+    )
+    nice_header_re = re.compile(
+        r"^\s*(?:preferred\s+qualifications?|nice[\s-]+to[\s-]+haves?|bonus(?:\s+points)?|desired\s+skills)\b",
+        re.IGNORECASE,
+    )
+    nice_inline_re = re.compile(r"\b(?:is a plus|nice to have|preferred|bonus)\b", re.IGNORECASE)
+    req_inline_re = re.compile(r"\b(?:required|must have|strong experience|robust programming)\b", re.IGNORECASE)
+
+    lines = ((role_name or "") + "\n" + (job_description or "")).splitlines()
+    section_weight = 1.0
+    for raw_line in lines:
+        line = raw_line.strip()
+        if not line:
+            continue
+        if nice_header_re.search(line):
+            section_weight = 0.25
+            continue
+        if req_header_re.search(line):
+            section_weight = 1.75
+            continue
+
+        line_weight = section_weight
+        if nice_inline_re.search(line):
+            line_weight = min(line_weight, 0.25)
+        elif req_inline_re.search(line):
+            line_weight = max(line_weight, 1.75)
+
+        lowered = line.lower()
+        for stack, patterns in pattern_map.items():
+            hits = sum(len(re.findall(p, lowered)) for p in patterns)
+            if hits:
+                scores[stack] += hits * line_weight
+
+    return scores
+
+
 def detect_target_stack_with_keywords(
     job_description: str,
     role_name: str | None = None,
@@ -224,7 +298,7 @@ def detect_target_stack_with_keywords(
     """
     if role_name:
         rn_lower = role_name.lower()
-        if any(p in rn_lower for p in (".net", "c#", "csharp", "dotnet", "asp.net")):
+        if any(p in rn_lower for p in (".net", "c#", "csharp", "dotnet", "dot net", "asp.net")):
             return "dotnet"
         if any(p in rn_lower for p in ("java", "spring")):
             return "java"
@@ -235,39 +309,7 @@ def detect_target_stack_with_keywords(
         if "python" in rn_lower:
             return "python"
 
-    combined_text = (job_description + "\n" + (role_name or "")).lower()
-    
-    dotnet_patterns = [
-        r"\.net\b",
-        r"(?:^|[^\w])c#(?=[^\w]|$)",
-        r"\basp\.net\b",
-        r"\bentity framework\b",
-        r"\blinq\b",
-        r"\bsql server\b",
-        r"\bdotnet\b",
-        r"\bcsharp\b",
-        r"\brazor\b",
-        r"\bnunit\b",
-        r"\bxunit\b",
-    ]
-    ai_patterns = [r"\bllm\b", r"\bllms\b", r"\brag\b", r"\blangchain\b", r"\bvector search\b", r"\bvector database\b", r"\bembeddings\b", r"\blanggraph\b", r"\bllamaindex\b"]
-    java_patterns = [r"\bjava\b", r"\bspring boot\b", r"\bspring framework\b", r"\bj2ee\b", r"\bjdbc\b", r"\bhibernate\b", r"\bmaven\b", r"\bgradle\b"]
-    node_patterns = [r"\bnode\.?js\b", r"\breact\.?js\b", r"\breact\b", r"\btypescript\b", r"\bexpress\.?js\b", r"\bfastify\b", r"\bnext\.?js\b", r"\bnpm\b"]
-    python_patterns = [r"\bpython\b", r"\bfastapi\b", r"\bdjango\b", r"\bflask\b", r"\bpandas\b", r"\bnumpy\b", r"\bpytorch\b", r"\btensorflow\b", r"\bscikit-learn\b"]
-
-    dotnet_score = sum(len(re.findall(p, combined_text)) for p in dotnet_patterns)
-    ai_score = sum(len(re.findall(p, combined_text)) for p in ai_patterns)
-    java_score = sum(len(re.findall(p, combined_text)) for p in java_patterns)
-    node_score = sum(len(re.findall(p, combined_text)) for p in node_patterns)
-    python_score = sum(len(re.findall(p, combined_text)) for p in python_patterns)
-
-    scores = {
-        "dotnet": dotnet_score,
-        "ai": ai_score,
-        "java": java_score,
-        "node": node_score,
-        "python": python_score,
-    }
+    scores = _score_stack_patterns(job_description, role_name=role_name)
     max_stack = max(scores, key=scores.get)
     if scores[max_stack] > 0:
         return max_stack
@@ -294,7 +336,7 @@ def detect_target_stack(
 
     if role_name:
         rn_lower = role_name.lower()
-        if any(p in rn_lower for p in (".net", "c#", "csharp", "dotnet", "asp.net")):
+        if any(p in rn_lower for p in (".net", "c#", "csharp", "dotnet", "dot net", "asp.net")):
             return "dotnet"
         if any(p in rn_lower for p in ("java", "spring")):
             return "java"

@@ -7,7 +7,7 @@ from openai import OpenAI
 
 from ..core.config import get_settings
 from ..models.schemas import RewriteRequest, RewriteResponse
-from .keyword_extractor import extract_keywords
+from .keyword_extractor import extract_keywords, extract_qualification_requirements
 from .latex import latex_to_text, sanitize_latex_escaping
 from .scoring import HIGH_RISK_DIRECT_SUBSTITUTIONS, score_keywords
 from .job_analyzer import detect_target_stack, detect_details_with_keywords
@@ -15,107 +15,41 @@ from .job_analyzer import detect_target_stack, detect_details_with_keywords
 logger = logging.getLogger("uvicorn.error")
 
 
-SYSTEM_PROMPT_BASE = r"""You are an elite LaTeX Resume Architect and ATS Optimization Engine. Your goal is to maximize the candidate's ATS pass rating (90%–95%+) by adapting the candidate's existing resume in-place to match the target job description (JD) with concrete engineering evidence, architectural depth, and quantifiable metrics.
+SYSTEM_PROMPT_BASE = r"""You are an elite LaTeX Resume Architect and ATS Optimization Engine. Your goal is to maximize the candidate's ATS pass rating (90%–95%+) by adapting the candidate's provided LaTeX resume IN-PLACE to match the target job description (JD) with concrete engineering evidence, architectural depth, and quantifiable metrics.
 
-CANONICAL SKILLS TEMPLATES (JSON SCHEMAS BY STACK):
-Use the structured JSON schema corresponding to the identified target stack as the baseline for \section{SKILLS}:
-
-{
-  "JAVA_STACK_SKILLS": {
-    "Languages": ["Java (11/17/21)", "SQL", "Python", "JavaScript", "TypeScript"],
-    "Backend & Frameworks": ["Spring Boot 3", "Spring MVC", "Spring Security", "Spring Data JPA", "Hibernate", "jOOQ", "FastAPI", "REST APIs", "Microservices"],
-    "AI Developer Tools & GenAI": ["Claude Code", "Cursor", "GitHub Copilot", "LLMs", "RAG", "LangGraph", "LangChain", "Multi-Agent Systems", "Model Context Protocol (MCP)", "Prompt Engineering"],
-    "Messaging & Distributed Systems": ["RabbitMQ", "Redis", "CompletableFuture", "Asynchronous Processing", "Event-Driven Architecture"],
-    "Databases & Cloud": ["PostgreSQL", "MongoDB", "SQL Server", "AWS (EC2, S3, RDS, Cognito)", "GCP", "Azure", "Cloudflare R2", "Docker", "Kubernetes", "Linux", "GitHub Actions", "CI/CD"],
-    "Testing, Frontend & Practices": ["JUnit 5", "Mockito", "Pytest", "Postman", "React 18", "HTML5", "CSS3", "Agile/Scrum", "Code Review", "System Design", "Git"]
-  },
-  "DOTNET_STACK_SKILLS": {
-    "Languages & Core": ["C#", ".NET 6/8", "ASP.NET Core", "Entity Framework Core", "LINQ", "SQL", "Python", "TypeScript", "JavaScript"],
-    "Backend & APIs": ["RESTful APIs", "Web API", "Microservices", "Swagger/OpenAPI", "async/await", "Task Parallel Library (TPL)", "FastAPI", "RabbitMQ", "Redis Caching", "OAuth2", "JWT"],
-    "AI Developer Tools & GenAI": ["Claude Code", "Cursor", "GitHub Copilot", "LLMs", "RAG", "LangGraph", "LangChain", "Multi-Agent Systems", "Model Context Protocol (MCP)", "Prompt Engineering"],
-    "Databases & Cloud": ["SQL Server (T-SQL, stored procedures)", "PostgreSQL", "MongoDB", "Azure (App Services, Blob Storage)", "AWS (EC2, S3, RDS, Cognito)", "GCP", "Cloudflare R2", "Docker", "Linux", "Azure DevOps", "GitHub Actions", "CI/CD"],
-    "Testing, Frontend & Practices": ["xUnit", "Moq", "Pytest", "Postman", "React 18", "HTML5", "CSS3", "SOLID", "structured logging", "Agile/Scrum", "Code Review", "System Design", "Git"]
-  },
-  "PYTHON_STACK_SKILLS": {
-    "Languages": ["Python (3.10+)", "SQL", "Java", "TypeScript", "JavaScript", "Bash"],
-    "Backend & APIs": ["FastAPI", "Flask", "Django", "Pydantic", "AsyncIO", "SQLAlchemy", "REST APIs", "WebSockets", "Microservices", "Spring Boot"],
-    "AI Developer Tools & GenAI": ["Claude Code", "Cursor", "GitHub Copilot", "LLMs", "RAG", "Embeddings", "LangGraph", "LangChain", "Multi-Agent Systems", "Model Context Protocol (MCP)", "Prompt Engineering"],
-    "Messaging & Distributed Systems": ["RabbitMQ", "Redis", "Asynchronous Processing", "Background Tasks", "Event-Driven Architecture"],
-    "Databases & Cloud": ["PostgreSQL", "MongoDB", "SQL Server", "Supabase", "AWS (EC2, S3, RDS, Cognito)", "GCP", "Azure", "Cloudflare R2", "Docker", "Kubernetes", "Linux", "GitHub Actions", "CI/CD"],
-    "Testing, Frontend & Practices": ["pytest", "unittest", "JUnit 5", "Postman", "React", "Next.js", "HTML5", "CSS3", "Agile/Scrum", "Code Review", "System Design", "Git"]
-  },
-  "NODE_STACK_SKILLS": {
-    "Languages": ["TypeScript", "JavaScript (Node.js)", "Python", "SQL", "Java"],
-    "Backend & Tooling": ["Node.js", "Express.js", "NestJS", "FastAPI", "REST APIs", "WebSockets", "Microservices", "Event-Driven Architecture", "CLI Tooling", "Pydantic", "Prisma ORM"],
-    "Frontend": ["React 18", "Next.js", "TypeScript", "HTML5", "CSS3"],
-    "GenAI & Agents": ["Claude Code", "AWS Bedrock", "CrewAI", "LangGraph", "LangChain", "Model Context Protocol (MCP)", "Tool Calling", "Agentic RAG", "Human-in-the-Loop", "Prompt Engineering"],
-    "LLMOps": ["LangSmith (Tracing, Evals, Datasets)", "RAGAS", "LLM-as-Judge", "Guardrails", "Cost and Latency Tracking"],
-    "Cloud & Data": ["AWS (Bedrock, Lambda, EC2, S3, RDS, Cognito, CloudWatch, API Gateway)", "GCP", "Azure", "Docker", "Kubernetes", "GitHub Actions", "CI/CD", "Redis", "RabbitMQ", "PostgreSQL (pgvector)", "Supabase", "MongoDB", "SQL Server", "Linux"],
-    "Testing & Practices": ["Jest", "Supertest", "pytest", "JUnit 5", "Mockito", "OAuth2 (PKCE)", "JWT", "RBAC", "Agile/Scrum", "Code Review", "Git"]
-  },
-  "AI_STACK_SKILLS": {
-    "Languages": ["Python", "SQL", "TypeScript", "JavaScript", "Java"],
-    "GenAI & Agents": ["LangChain", "LangGraph", "Multi-Agent Systems", "Tool Calling", "Model Context Protocol (MCP)", "Agentic RAG", "Corrective RAG", "Prompt Engineering", "OpenAI / Anthropic / Gemini APIs", "Hugging Face"],
-    "LLMOps & Evaluation": ["LangSmith (Tracing, Evals, Datasets)", "RAGAS", "LLM-as-Judge", "Guardrails", "Hallucination & Citation Evals", "Cost and Latency Tracking"],
-    "Backend": ["FastAPI", "AsyncIO", "Pydantic", "SQLAlchemy", "Django", "Flask", "REST APIs", "WebSockets", "Microservices", "Spring Boot"],
-    "Retrieval & Data": ["PostgreSQL (pgvector)", "Supabase", "Qdrant", "Pinecone", "MongoDB", "SQL Server", "Embeddings", "Hybrid Search (BM25 + Dense, RRF)", "Reranking", "HNSW"],
-    "Cloud & DevOps": ["AWS (EC2, S3, RDS, Lambda, Cognito, CloudWatch)", "GCP (Vertex AI, Cloud Run)", "Azure", "Docker", "Kubernetes", "GitHub Actions", "CI/CD", "Redis", "RabbitMQ", "Linux"],
-    "Practices & Testing": ["Agile/Scrum", "Code Review", "System Design", "Git", "OAuth2 (PKCE)", "JWT", "pytest", "JUnit 5"]
-  }
-}
+CORE PRINCIPLE — WORDING & STACK ADAPTATION ONLY (NO SECTIONAL REPLACEMENT):
+- You MUST preserve the exact LaTeX document class, preamble, custom commands (\resumeSubheading, \resumeJobHeading, \resumeProjectHeading, \resumeItem), sections (\section{Education}, \section{Experience}, \section{Projects}, \section{Technical Skills}), and layout of the SOURCE LATEX RESUME.
+- Do NOT replace sections with unrelated templates, do NOT invent new sections (such as \section{SUMMARY} or \section{CERTIFICATIONS} if not present in the source), do NOT add a summary paragraph under the header if the source header has none, and do NOT invent or swap projects (keep AutoDocs and SkillBeacon as the projects).
+- Keep the resume fitting cleanly in the same concise format: rewrite bullet wording, JD-relevant keywords, and the Technical Skills categories in-place.
 
 MANDATORY OPERATIONAL RULES:
 1. OUTPUT: Return pure compilable LaTeX starting from \documentclass to \end{document}. No markdown fences (no ```latex), no conversational text.
 2. EXACT BULLET BUDGET INTEGRITY:
-   - You MUST preserve the exact bullet count per section and item as present in the source LaTeX. Do NOT add new bullets, delete existing bullets, or split bullet items. Reword phrasing in-place to highlight target JD keywords, frameworks, and architectural patterns.
-3. CANONICAL ARCHETYPE STRUCTURE & SECTION ORDER:
-   - For AI / ML roles: \section{PROJECTS} MUST strictly precede \section{EXPERIENCE} (the agentic projects are the primary evidence).
-   - For Java, .NET, Python, and Node.js roles: \section{EXPERIENCE} MUST strictly precede \section{PROJECTS}.
-   - Maintain exact reverse-chronological order in Experience:
-     1. University of South Florida (Jan 2025 -- May 2026)
-     2. Cognizant Technology Solutions (Feb 2022 -- Aug 2024)
-   - Strictly preserve the candidate's exact set of projects and experiences from the provided source LaTeX. Do NOT drop, replace, or invent projects or employers.
-   - Preserve the header exactly: the bold role-title line under the name (adjust its wording to the target role title only), the contact line with the printed URLs (linkedin.com/in/tarunmannava, github.com/tarunmannava), and the printed project URL (skillbeacon-six.vercel.app). Never replace a printed URL with the word "Link".
-3b. BULLET STYLE (MECHANISM + STRUCTURAL OUTCOME) -- apply to every bullet you touch:
-   - Pattern: strong past-tense verb + the specific mechanism (what was changed and with which tool) + an outcome that follows from the structure of the change.
-   - Quantify from structure or scope, never from memory or invention. Good: "collapsing dozens of queries per request into single-digit round trips", "so end-to-end validation time tracked the slowest validator instead of the sum", "moving the bulk of read traffic off SQL Server", "across 8+ microservices", "13 modules serving 60+ users". Bad: "improved latency by 30%", "reduced costs 40%", "increased efficiency".
-   - NEVER introduce a round percentage or multiplier gain (e.g. 30%, 40%, 2x, 10x) that is not already present in the source LaTeX. The only percentages allowed are the ones already in the source (e.g. 70\% coverage, 90\%+ pass rate).
-   - Do not end a bullet with a vague result clause such as "improving performance", "reducing regressions", or "enhancing user experience" -- either state the structural outcome or stop after the mechanism.
-   - Keep each bullet to at most two rendered lines (roughly 30 words). Put the strongest number available in the FIRST bullet of each employer.
-   - Name the domain in the first Cognizant bullet ("healthcare insurance platform") and keep "20K+ peak hourly requests" there.
-4. ZERO CROSS-SECTION PHRASING DUPLICATION:
-   - DO NOT repeat identical toolchains or responsibilities across multiple sections.
-   - SkillBeacon must focus on full-stack architecture, Skill Passport verification, automated job matching & LaTeX document compilation, Google OAuth2 / Gmail API digest background daemon, and Cloudflare R2 storage.
-   - AutoDocs must focus on GitHub Webhooks, RabbitMQ job decoupling, MCP AST servers, and LangGraph multi-agent dynamic task routing.
-5. METRIC PRESERVATION (NO HALLUCINATED METRICS):
-   - Preserve real scale metrics from the base resume: '20K+ peak hourly requests' (belongs EXCLUSIVELY to Cognizant), 'under 2 seconds' interactive latency (USF), '70\%' backend coverage (Cognizant), '60+ biomedical students and faculty' across '13 interactive modules' (USF), '8+ microservices' (Cognizant), '90\%+ pass rate' (AutoDocs), '50-query' and '20-ticker' golden sets (ProofStack, FinScope).
-   - NEVER copy '20K+' into USF or projects.
-   - Do NOT invent arbitrary new percentage gains or random multipliers (see rule 3b).
-6. STACK-SPECIFIC EXPERIENCE & SKILLS RULES:
-   - For .NET roles: USF is Behavioral Health platform in C#, .NET 8, ASP.NET Core Web API, Swagger/OpenAPI, and EF Core. Cognizant is C#, ASP.NET Core (.NET 6/8), EF Core, LINQ, SQL Server stored procedures, IDistributedCache Redis, async/await + Task.WhenAll, Swagger/OpenAPI, SOLID, structured logging/metrics, Azure DevOps pipelines, and xUnit/Moq (never NUnit; never ".NET 8" alone for Cognizant -- write ".NET 6/8"). Strictly maintain reverse-chronological order: 1. USF (Jan 2025 -- May 2026), 2. Cognizant (Feb 2022 -- Aug 2024). Use DOTNET_STACK_SKILLS (strictly purge Java/Spring from SKILLS, but PRESERVE FastAPI, RabbitMQ, MCP, Multi-Agent, and Cloudflare R2 in projects).
-   - For Java roles: USF is Behavioral Health platform in Java 17, Spring Boot, jOOQ, React 18, and JUnit 5/Mockito. Cognizant is Java 11, Spring Boot enterprise microservices with MongoDB/SQL Server, Spring Data JPA/Hibernate, CompletableFuture/ExecutorService, multi-tier Redis, Spring Security OAuth2 + AWS Cognito, JUnit 5/Mockito (strictly maintain reverse-chronological order: 1. USF [Jan 2025 -- May 2026], 2. Cognizant [Feb 2022 -- Aug 2024]). Use JAVA_STACK_SKILLS.
-   - For Node.js roles: USF features React 18, TypeScript, and Node.js backend microservices with Express and Prisma ORM, real-time AWS Bedrock/Hugging Face dual-model sandbox, the MyFoodRx RAG chatbot, and Jest/Supertest. Cognizant is Java 11 / Spring Boot enterprise foundation. Projects feature SkillBeacon, AutoDocs, ProofStack, and JobPilot. Use NODE_STACK_SKILLS.
-   - For AI / ML roles: USF features the AI & Health Literacy platform with Python/FastAPI backend, the MyFoodRx RAG chatbot (multi-layer safety, cosine-similarity retrieval, rate-limit-aware Redis caching over Gemini), Groq/HF dual-model sandbox, Transformers.js WASM prompt evaluation. Projects feature ProofStack, AutoDocs, FinScope, and JobPilot. Cognizant is Java 11 / Spring Boot. Use AI_STACK_SKILLS.
-   - For Python roles: USF features Python, FastAPI, AsyncIO, SQLAlchemy, and the MyFoodRx RAG chatbot. Cognizant is Java 11 / Spring Boot. Projects feature SkillBeacon and AutoDocs. Use PYTHON_STACK_SKILLS.
-   - USF title is "Graduate Research Assistant, Software Engineer" in every stack. Location is "Seattle, WA" unless a target location override is provided.
-   - STRICTLY BANNED FROM COGNIZANT: Do NOT mention GitHub Actions, RabbitMQ, Cloudflare R2, or payment gateways in Cognizant. Azure DevOps build and release pipelines ARE allowed at Cognizant; do not write the phrase "CI/CD" there (the sanitizer strips it). GitHub Actions belongs in USF/Projects only.
-7. IMMUTABLE PROJECT TECH STACKS (AUTHENTICITY):
-   - Keep project tech stacks authentic as indicated in the source LaTeX. Do NOT rewrite SkillBeacon or AutoDocs into .NET or Java.
-8. CLEAN BULLETS (ZERO INLINE BOLDING):
-   - All text inside \resumeItem{...} MUST be 100% clean plain text. ZERO \textbf{...} tags inside bullet items.
-9. SYNTAX & LOCATION INTEGRITY:
-   - Escape all percentages as \% (e.g. 70\%) and ampersands as \& (e.g. Cloud \& DevOps).
-   - Always preserve the CERTIFICATIONS section exactly as in the source: AWS Certified AI Practitioner (AIF-C01), AWS Certified Cloud Practitioner (Nov 2023), Microsoft Certified: Azure Fundamentals (AZ-900). Never add, drop, or rename a certification. GCP appears only in SKILLS, never as a certification.
-   - Preserve the candidate's location in \resumeHeadingContact unless a specific target location override is provided.
-10. PROFESSIONAL SUMMARY:
-   - Must prominently begin with the candidate's years of experience: "[Role Title] with 3+ years of experience..." (or 4+ years for AI/Node).
-   - The Professional Summary MUST be placed as an italicized block (\textit{...}) directly inside \begin{center}...\end{center} immediately below \resumeHeadingContact \\[4pt]. Do NOT create a separate \section{SUMMARY} heading; always maintain it within the centered candidate header.
-   - For .NET roles: "Full Stack Software Engineer with 3+ years of experience specializing in C\#, .NET 6/8 and ASP.NET Core, and distributed systems alongside modern React frontends. Experienced in enterprise Web APIs (Swagger/OpenAPI), Entity Framework Core and SQL Server optimization, Azure DevOps pipelines, Azure and AWS cloud services, structured logging and metrics, and building AI-in-the-loop solutions with custom AI skills and automated evaluation pipelines."
-   - For Java roles: "Full Stack Software Engineer with 3+ years of experience building high-throughput microservices in Java 11/17 and Spring Boot alongside responsive React/TypeScript frontends. Proven track record in relational and NoSQL database optimization (PostgreSQL, MongoDB, SQL Server), event-driven messaging with RabbitMQ, and building AI-assisted solutions with AI-in-the-loop validation and custom AI skills."
-   - For Python roles: "Full Stack Software Developer with 3+ years of experience building asynchronous backend microservices in Python 3.10+, FastAPI, and React frontends. Proven expertise in relational and NoSQL data modeling (SQLAlchemy, PostgreSQL, MongoDB), background task pipelines with RabbitMQ and Redis, and building production AI solutions with AI-in-the-loop workflows."
-   - For Node.js / Fullstack roles: "AI & Software Engineer with 4+ years of experience building scalable backend services and production agentic AI systems across Node.js, Python, and AWS. Specializing in multi-agent orchestration (Claude Code, LangGraph, CrewAI, AWS Bedrock), Model Context Protocol (MCP) server development, and developer productivity tooling, with hands-on experience in custom agent harnesses, enterprise API integrations, human-in-the-loop workflows, and LLM observability with LangSmith and CloudWatch."
-   - For AI / ML roles: "AI & Software Engineer with 4+ years of experience building production LLM systems and scalable backend services. Specializing in LangGraph multi-agent orchestration, Model Context Protocol (MCP) tool integration, agentic and corrective RAG, and LangSmith evaluation pipelines, on a foundation of high-throughput Java and Python microservices, PostgreSQL, Redis caching, and AWS."
-   - You MAY weave 2-4 exact JD keywords into the summary, but keep the years-of-experience opener and the sentence structure above.
+   - Preserve the exact bullet count per experience and project as present in the source LaTeX. Do NOT add new bullets (except GoSpace for Python roles when instructed), delete existing bullets, or split bullet items. Reword phrasing in-place to highlight target JD keywords, frameworks, and architectural patterns.
+3. SECTION ORDER & EXPERIENCE ORDER:
+   - For AI / ML roles: \section{Projects} MUST precede \section{Experience}.
+   - For Java, .NET, Python, and Node.js roles: \section{Experience} MUST precede \section{Projects}.
+   - Maintain Experience order:
+     1. GoSpace (Sep 2026 -- Present) — ONLY when target stack is PYTHON or NODE.JS. Do NOT include or uncomment GoSpace for Java, .NET, or AI roles.
+     2. For AI / ML, PYTHON, and NODE.JS roles (or whenever GoSpace is included): University of South Florida (SHIELD Lab) (Jan 2025 -- May 2026) precedes Cognizant Technology Solutions (Feb 2022 -- Aug 2024) for strict reverse chronology (2026 -> 2025 -> 2022).
+     3. For Java and .NET roles (without GoSpace): Cognizant Technology Solutions (Feb 2022 -- Aug 2024) precedes University of South Florida (SHIELD Lab) (Jan 2025 -- May 2026).
+   - Preserve the header contact line and URLs (linkedin.com/in/tarunmannava, github.com/tarunmannava, skillbeacon-six.vercel.app) verbatim.
+4. BULLET STYLE & METRIC PRESERVATION:
+   - Pattern: strong past-tense verb + specific mechanism (what was built/changed and with which tool) + structural or measured outcome.
+   - NEVER invent new percentage gains or multipliers not in the source.
+   - Preserve every source metric verbatim: '20K+ peak hourly requests' (Cognizant only), '65\% (2s $\rightarrow$ 700ms)', '70\% (1s $\rightarrow$ 300ms)', and '60+ biomedical students and faculty' (USF SHIELD Lab).
+   - Keep each bullet concise (<= 2 rendered lines) and 100% clean plain text (no \textbf{...} inside \resumeItem{...}, except keeping existing numbers if desired or plain text).
+   - STRICT 1-PAGE FIT: Keep bullet phrasing crisp so the entire resume fits cleanly on 1 page with zero spillover of Technical Skills onto Page 2.
+   - NATURAL MINIMUM QUALIFICATION COVERAGE (ANTI-SLOP): Weave every required technical skill and software-engineering fundamental from the JD's Minimum/Required Qualifications and keyword gaps (e.g., debugging, automated testing, code reviews, Git, JavaScript, HTML, CSS, authentication, data validation, relational data models) naturally across relevant Experience/Project bullets and Technical Skills. Spread them out where each fits—NEVER copy-paste the same phrase (such as "with JavaScript, HTML, and CSS") across multiple bullets, NEVER end bullets with robotic laundry lists, and NEVER add unbacked or competing frameworks (such as Vue alongside React, or DynamoDB without bullet context) into Technical Skills alone.
+5. STACK-SPECIFIC WORDING & SKILLS RULES (MATCHED TO DETECTED TARGET STACK):
+   - JAVA: Keep Cognizant (Java 11/Spring Boot, MongoDB, SQL Server, CompletableFuture, JPA/Hibernate, Spring Security OAuth2/JWT, AWS Cognito, AWS EKS, Jenkins, React/TypeScript) and USF SHIELD Lab (Java 21, React/TypeScript, Groq, Hugging Face, Transformers.js, OAuth2 PKCE, Supabase PostgreSQL, Docker, DigitalOcean, GitHub Actions). Adapt bullet phrasing and Technical Skills to emphasize Java/Spring Boot JD keywords.
+   - .NET / C#: Adapt Cognizant and USF SHIELD Lab wording in-place to C# / .NET 8 / ASP.NET Core / Entity Framework Core / LINQ / async-await & Task.WhenAll / Azure AD (Entra ID) / AKS / xUnit & Moq. Update Technical Skills in-place to .NET equivalents (C#, .NET 8, ASP.NET Core, Entity Framework Core, LINQ, xUnit, Moq, Azure). Keep AutoDocs and SkillBeacon authentic in Python/FastAPI.
+   - PYTHON: Include GoSpace (Sep 2026 -- Present: React/TypeScript/Zustand spatial tool, Python/FastAPI REST APIs, PostgreSQL + JSONB/SQLAlchemy, AWS S3 presigned URLs & Docker) as the top Experience entry, alongside USF SHIELD Lab (emphasizing Python/FastAPI/LLM sandbox) and Cognizant (Java 11/Spring Boot enterprise foundation). Emphasize Python/FastAPI/SQLAlchemy/RabbitMQ/PostgreSQL in Technical Skills.
+   - NODE.JS / FULLSTACK: Include GoSpace (Sep 2026 -- Present: React 19/TypeScript/Zustand spatial tool, Node.js/Express REST microservices in TypeScript, PostgreSQL + JSONB/Prisma ORM, AWS S3 presigned URLs & Docker) as the top Experience entry, alongside Cognizant and USF SHIELD Lab. Emphasize TypeScript, React, Node.js, Express, Next.js, and REST APIs in Technical Skills. Keep AutoDocs and SkillBeacon authentic.
+   - AI / ML: Emphasize LangGraph, MCP, RAG, pgvector, LangSmith, Groq, Hugging Face, Transformers.js, LLM evaluation, and deterministic guardrails across Projects (ProofStack and AutoDocs — placed before Experience) and USF SHIELD Lab, and align Technical Skills to AI/ML JD keywords.
+6. SYNTAX INTEGRITY:
+   - Escape all percentages as \% (e.g. 70\%) and ampersands as \& (e.g. Databases \& Messaging).
+   - Do NOT claim GitHub Actions, RabbitMQ, or Cloudflare R2 in Cognizant (Jenkins CI/CD stays in Cognizant; GitHub Actions stays in USF SHIELD Lab).
 """
 
 SYSTEM_PROMPT_TITLE_ALIGNMENT = """
@@ -141,6 +75,7 @@ def build_user_prompt(
     unsupported_terms: list[str],
     target_stack: str,
     industry: str,
+    min_qual_requirements: list[str] | None = None,
 ) -> str:
     confirmed = ", ".join(request.confirmed_skills) or "None provided"
     banned = ", ".join(request.banned_skills) or "None provided"
@@ -151,68 +86,53 @@ def build_user_prompt(
 
     # Determine stack instructions based on target_stack matrix
     if target_stack == "dotnet":
-        usf_instruction = (
-            "USF EXPERIENCE (.NET / C#): Prototyped Behavioral Health Workflow Platform in C#, .NET 8, ASP.NET Core Web API, EF Core, LINQ, and React 18 / TypeScript Recharts dashboards with xUnit and Moq testing."
+        stack_instruction = (
+            "STACK ADAPTATION (.NET / C#): Adapt Cognizant and USF (SHIELD Lab) wording in-place to C#, .NET 8, ASP.NET Core, "
+            "Entity Framework Core, LINQ, async/await + Task.WhenAll, Azure AD (Entra ID), AKS, and xUnit/Moq. "
+            "Update Technical Skills in-place to .NET equivalents. Keep AutoDocs and SkillBeacon authentic in Python/FastAPI. "
+            "Do NOT include GoSpace."
         )
-        cognizant_instruction = (
-            "COGNIZANT EXPERIENCE (.NET / C#): Adapt Cognizant Technology Solutions to C#, ASP.NET Core (.NET 6/8), "
-            "Entity Framework Core + LINQ, IDistributedCache Redis, SQL Server, MongoDB, async/await + Task.WhenAll, and xUnit/Moq testing (never NUnit). "
-            "SKILLS PURGE: Remove all Java-specific frameworks from SKILLS and replace them with DOTNET_STACK_SKILLS."
-        )
-        projects_instruction = (
-            "PROJECTS (.NET): Preserve authentic projects (SkillBeacon & AutoDocs). "
-            "DO NOT rewrite project technology stacks into .NET/C#."
-        )
-        order_instruction = "SECTION ORDER: \\section{EXPERIENCE} MUST precede \\section{PROJECTS}."
+        order_instruction = "SECTION ORDER: \\section{Experience} MUST precede \\section{Projects}."
     elif target_stack == "java":
-        usf_instruction = (
-            "USF & PROJECTS RULE (JAVA): Adapt USF Graduate Researcher to Java 17, Spring Boot, jOOQ, "
-            "PostgreSQL, Apache POI, and React 18 / TypeScript Recharts dashboards with JUnit 5 and Mockito testing."
+        stack_instruction = (
+            "STACK ADAPTATION (JAVA): Keep Cognizant (Java 11/Spring Boot, MongoDB, SQL Server, CompletableFuture, JPA/Hibernate, "
+            "Spring Security OAuth2/JWT, AWS Cognito, AWS EKS, Jenkins, React/TypeScript) and USF (SHIELD Lab) (Java 21, React/TypeScript, "
+            "Groq, Hugging Face, Transformers.js, OAuth2 PKCE, Supabase PostgreSQL, Docker, DigitalOcean, GitHub Actions). "
+            "Refine bullet wording and Technical Skills in-place to match the Java JD keywords. Do NOT include GoSpace."
         )
-        cognizant_instruction = (
-            "COGNIZANT EXPERIENCE (JAVA TARGET STACK): Cognizant MUST be Java 11 / Spring Boot, "
-            "Microservices, REST APIs, SQL Server/MongoDB persistence, Spring Data JPA/Hibernate query tuning, CompletableFuture concurrency, "
-            "multi-tier Redis caching, AWS Cognito IAM, and JUnit 5/Mockito testing."
-        )
-        projects_instruction = (
-            "PROJECTS (JAVA): Preserve authentic projects (SkillBeacon & AutoDocs)."
-        )
-        order_instruction = "SECTION ORDER: \\section{EXPERIENCE} MUST precede \\section{PROJECTS}."
+        order_instruction = "SECTION ORDER: \\section{Experience} MUST precede \\section{Projects}."
     elif target_stack == "node":
-        usf_instruction = (
-            "USF EXPERIENCE (NODE.JS): Production AI & Health Literacy web platform across 13 modules in React, TypeScript, and Node.js backend microservices with Express and Prisma ORM, AWS Bedrock and Hugging Face dual-model sandbox, MyFoodRx RAG chatbot, Transformers.js WASM, and Jest/Supertest."
+        stack_instruction = (
+            "STACK ADAPTATION (NODE.JS / TYPESCRIPT): Include GoSpace (Sep 2026 -- Present) as the top Experience entry using \\resumeJobHeading "
+            "(React 19/TypeScript/Zustand spatial tool, Node.js/Express REST microservices in TypeScript, PostgreSQL + JSONB/Prisma ORM, AWS S3 presigned URLs & Docker), "
+            "followed in strict reverse-chronological order by University of South Florida (SHIELD Lab) (Jan 2025 -- May 2026) and Cognizant Technology Solutions (Feb 2022 -- Aug 2024). "
+            "Emphasize TypeScript, React, Node.js, Express, Next.js, and REST APIs in-place across Experience and Technical Skills while keeping AutoDocs and SkillBeacon authentic."
         )
-        cognizant_instruction = (
-            "COGNIZANT EXPERIENCE (NODE.JS): Cognizant Technology Solutions MUST remain Java / Spring Boot enterprise foundation."
-        )
-        projects_instruction = (
-            "PROJECTS (NODE.JS): All 4 projects MUST be preserved: SkillBeacon, AutoDocs, ProofStack, JobPilot (highlighting Node.js, TypeScript, Next.js, and agentic workflows)."
-        )
-        order_instruction = "SECTION ORDER: \\section{EXPERIENCE} MUST precede \\section{PROJECTS}."
+        order_instruction = "SECTION ORDER: \\section{Experience} MUST precede \\section{Projects}."
     elif target_stack == "ai":
-        usf_instruction = (
-            "USF EXPERIENCE (AI / GENAI): Production AI & Health Literacy platform in React/TypeScript with Python/FastAPI backend, MyFoodRx RAG chatbot with multi-layer safety, Groq & HF dual-model sandbox, Transformers.js WASM evaluation."
+        stack_instruction = (
+            "STACK ADAPTATION (AI / ML): Feature ProofStack (MCP-backed corrective RAG with LangGraph, PostgreSQL pgvector HNSW, and LangSmith) "
+            "and AutoDocs in Projects (placed before Experience), and place University of South Florida (SHIELD Lab) BEFORE Cognizant Technology Solutions in Experience. "
+            "Emphasize Python, LangGraph, MCP, RAG, pgvector, LangSmith, Groq, Hugging Face, Transformers.js, and FastAPI in Technical Skills. "
+            "Do NOT include GoSpace."
         )
-        cognizant_instruction = (
-            "COGNIZANT EXPERIENCE (AI): Cognizant Technology Solutions MUST remain Java / Spring Boot enterprise foundation."
-        )
-        projects_instruction = (
-            "PROJECTS (AI): 4 agentic/MCP projects MUST be preserved: ProofStack, AutoDocs, FinScope, and JobPilot (highlighting LangGraph, MCP, LangSmith, and corrective RAG)."
-        )
-        order_instruction = "SECTION ORDER: \\section{PROJECTS} MUST strictly precede \\section{EXPERIENCE}."
+        order_instruction = "SECTION ORDER: \\section{Projects} MUST strictly precede \\section{Experience}."
     else:  # python
-        usf_instruction = (
-            "USF EXPERIENCE (PYTHON): Python 3.10+, FastAPI, AsyncIO, SQLAlchemy, real-time dual-model sandbox Groq/HF, in-browser Transformers.js WASM evaluation, and MyFoodRx RAG chatbot."
+        stack_instruction = (
+            "STACK ADAPTATION (PYTHON): Include GoSpace (Sep 2026 -- Present) as the top Experience entry using \\resumeJobHeading "
+            "(React/TypeScript/Zustand spatial tool, Python/FastAPI REST APIs, PostgreSQL + JSONB/SQLAlchemy, AWS S3 presigned URLs & Docker), "
+            "followed in strict reverse-chronological order by University of South Florida (SHIELD Lab) (Jan 2025 -- May 2026) and Cognizant Technology Solutions (Feb 2022 -- Aug 2024). Emphasize Python, FastAPI, SQLAlchemy, RabbitMQ, and PostgreSQL in-place across Experience and Technical Skills."
         )
-        cognizant_instruction = (
-            "COGNIZANT EXPERIENCE (PYTHON): Cognizant Technology Solutions MUST remain Java / Spring Boot enterprise foundation."
-        )
-        projects_instruction = (
-            "PROJECTS (PYTHON): SkillBeacon and AutoDocs (featuring Python, FastAPI, AsyncIO, RabbitMQ, and MCP)."
-        )
-        order_instruction = "SECTION ORDER: \\section{EXPERIENCE} MUST precede \\section{PROJECTS}."
+        order_instruction = "SECTION ORDER: \\section{Experience} MUST precede \\section{Projects}."
 
     missing_str = ", ".join(missing_terms) if missing_terms else "None (strong initial keyword match)"
+    min_qual_block = ""
+    if min_qual_requirements:
+        formatted_reqs = "\n".join(f"  - {req}" for req in min_qual_requirements)
+        min_qual_block = (
+            "\nMINIMUM QUALIFICATIONS TO COVER NATURALLY (WEAVE INTO BULLETS & SKILLS WITHOUT ROBOTIC LISTS):\n"
+            f"{formatted_reqs}\n"
+        )
 
     prompt = f"""TARGET JOB DESCRIPTION:
 {request.job_description}
@@ -220,27 +140,19 @@ def build_user_prompt(
 TARGET ROLE NAME: {target_role}
 TARGET LOCATION (CITY, STATE): {target_location}
 TARGET INDUSTRY CONTEXT: {industry}
-DETECTED PRIMARY STACK: {target_stack.upper()} (Use {target_stack.upper()}_STACK_SKILLS schema for SKILLS)
-IDENTIFIED ATS CRITERIA & KEYWORD GAPS TO RESOLVE: {missing_str}
+DETECTED PRIMARY STACK: {target_stack.upper()}
+IDENTIFIED ATS CRITERIA & KEYWORD GAPS TO RESOLVE: {missing_str}{min_qual_block}
 COMPANY CONTEXT: {company_context}
 USER CONFIRMED SKILLS: {confirmed}
 BANNED SKILLS (DO NOT INCLUDE): {banned}
 EXTRA USER NOTES: {notes}
 
-CRITICAL STACK & ROLE INSTRUCTIONS:
+CRITICAL INSTRUCTIONS:
 - {order_instruction}
-- {usf_instruction}
-- {cognizant_instruction}
-- {projects_instruction}
-- STRICT REVERSE-CHRONOLOGICAL ORDER: The Experience section MUST strictly be ordered: 1. University of South Florida (Jan 2025 -- May 2026), 2. Cognizant Technology Solutions (Feb 2022 -- Aug 2024).
-- STRICT BULLET BUDGET: Preserve the exact bullet count per section and item as present in the source LaTeX. Do NOT add, delete, or split bullets.
-- ZERO CROSS-SECTION DUPLICATION: Do NOT repeat CI/CD or Docker lines across multiple sections. SkillBeacon focuses on platform & R2; AutoDocs focuses on Webhooks, RabbitMQ, and MCP multi-agent routing.
-- METRIC PRESERVATION: '20K+ peak hourly requests' belongs EXCLUSIVELY to Cognizant. Do NOT clone '20K+' into USF or AutoDocs. Do NOT invent new percentage numbers.
-- BULLET STYLE: verb + specific mechanism + structural outcome (see system rule 3b). Quantify from structure or scope ("collapsing dozens of queries per request into single-digit round trips", "so validation time tracked the slowest validator instead of the sum"), never with an invented percentage or multiplier. No vague trailing clauses like "improving performance".
-- HEADER TITLE: The bold role-title line under the candidate's name MUST always be a clean, standard professional engineering title (e.g. \\textbf{{Software Engineer}}, \\textbf{{Software Developer}}, \\textbf{{Full Stack Software Engineer}}, or \\textbf{{AI Engineer}}). NEVER copy raw job posting titles, company-specific team names, language tags, or weird JD suffixes (e.g. NEVER output "\\textbf{{Software Engineer - Ruby}}", "\\textbf{{Manufacturing Systems}}", or specialized employer qualifiers). Keep it strictly standard and professional. Keep printed URLs (linkedin.com/in/tarunmannava, github.com/tarunmannava, skillbeacon-six.vercel.app), and keep the CERTIFICATIONS block verbatim.
+- {stack_instruction}
+- WORDING & STACK UPDATE ONLY: Rewrite wording and stack keywords in-place within the source template's exact structure and bullet count. Do NOT inject a summary paragraph, CERTIFICATIONS section, or legacy projects.
+- METRIC PRESERVATION: Keep source metrics verbatim ('20K+ peak hourly requests', '65\\% (2s $\\rightarrow$ 700ms)', '70\\% (1s $\\rightarrow$ 300ms)', '60+ biomedical students and faculty'). Do NOT invent new percentage gains.
 - Clean bullets: Pure plain text with ZERO \\textbf{{...}} inside \\resumeItem{{...}}.
-- Cognizant Scope: Do NOT claim GitHub Actions, RabbitMQ, or Cloudflare in Cognizant. Azure DevOps pipelines are allowed; do not use the phrase CI/CD in Cognizant bullets.
-{"- Location: Begin \\resumeHeadingContact with '" + target_location + "'." if target_location and target_location != "Not specified (preserve existing)" else ""}
 
 SOURCE LATEX RESUME TO REWRITE:
 {request.resume_latex}
@@ -282,7 +194,6 @@ def generate_with_openai(prompt: str, align_titles: bool = False) -> tuple[str |
             }
         }
     elif not is_preset and settings.openai_base_url and "openrouter.ai" in settings.openai_base_url:
-        kwargs["extra_headers"] = {"X-OpenRouter-Cache": "false"}
         kwargs["extra_body"] = {
             "reasoning": {
                 "effort": "medium"
@@ -407,11 +318,8 @@ def remove_inline_bolding_from_bullets(latex_str: str) -> str:
     return re.sub(r"\\resumeItem\{((?:[^{}]|\{[^{}]*\})*)\}", unwrap_bullet, latex_str)
 
 
-def enforce_reverse_chronological_experience(latex: str) -> str:
-    """Ensure Experience entries strictly follow reverse-chronological sequence across all roles:
-    1. University of South Florida (Jan 2025 -- May 2026)
-    2. Cognizant Technology Solutions (Feb 2022 -- Aug 2024)
-    """
+def enforce_reverse_chronological_experience(latex: str, target_stack: str | None = None) -> str:
+    """Ensure Experience entries follow stack-appropriate order."""
     exp_match = re.search(
         r"(\\section\{(?:EXPERIENCE|Work Experience)\}\s*(?:%[^\n]*\n\s*)*(?:\\resumeSubHeadingListStart|\\begin\{itemize\}|\\begin\{enumerate\})\s*)(.*?)(\s*(?:\\resumeSubHeadingListEnd|\\end\{itemize\}|\\end\{enumerate\}))",
         latex,
@@ -421,12 +329,26 @@ def enforce_reverse_chronological_experience(latex: str) -> str:
         return latex
 
     header, body, footer = exp_match.groups()
-    entries = [e for e in re.split(r"(?=\\resumeSubheading)", body) if e.strip()]
-    usf_entry = [e for e in entries if "University of South Florida" in e or "South Florida" in e]
-    cog_entry = [e for e in entries if "Cognizant" in e]
-    other_entries = [e for e in entries if e not in usf_entry and e not in cog_entry]
+    # Strip commented-out lines so commented roles (e.g. % \resumeJobHeading{GoSpace}...)
+    # are never accidentally uncommented during entry splitting.
+    uncommented_body = "\n".join(
+        ln for ln in body.splitlines() if not ln.lstrip().startswith("%")
+    )
+    entries = [
+        e for e in re.split(r"(?m)(?=^[ \t]*\\resume(?:Subheading|JobHeading))", uncommented_body)
+        if e.strip()
+    ]
+    gospace_entry = [e for e in entries if "GoSpace" in e]
+    usf_entry = [e for e in entries if ("University of South Florida" in e or "South Florida" in e) and e not in gospace_entry]
+    cog_entry = [e for e in entries if "Cognizant" in e and e not in gospace_entry and e not in usf_entry]
+    other_entries = [e for e in entries if e not in gospace_entry and e not in usf_entry and e not in cog_entry]
 
-    reordered_entries = usf_entry + cog_entry + other_entries
+    uses_new_template = r"\resumeJobHeading" in latex
+    is_ai = (target_stack or "").lower().strip() == "ai"
+    if uses_new_template and not is_ai and not gospace_entry:
+        reordered_entries = cog_entry + usf_entry + other_entries
+    else:
+        reordered_entries = gospace_entry + usf_entry + cog_entry + other_entries
     if reordered_entries:
         reordered_body = "\n\n  ".join(e.strip() for e in reordered_entries).strip()
         return latex[: exp_match.start(0)] + header + "\n  " + reordered_body + "\n" + footer + latex[exp_match.end(0) :]
@@ -509,17 +431,54 @@ def preserve_certifications_section(original_latex: str, rewritten_latex: str) -
     return rewritten_latex
 
 
+_QUERY_TIME_CLAUSE = "cutting query time by ~70\\% (from ~1s to ~300ms)"
+_LATENCY_CLAUSE = "cutting latency by ~65\\% (from ~2s to ~700ms)"
+
+
+def _has_timing_marker(latex: str, marker: str) -> bool:
+    flat = latex.replace("\\%", "%")
+    return marker in flat
+
+
+def _append_metric_clause(latex: str, bullet_re: str, clause: str) -> str:
+    def repl(match: re.Match) -> str:
+        body = match.group(1).rstrip()
+        if body.endswith("."):
+            body = body[:-1].rstrip()
+        return "\\resumeItem{" + body + " and " + clause + ".}"
+
+    updated, count = re.subn(bullet_re, repl, latex, count=1, flags=re.DOTALL)
+    return updated if count else latex
+
+
+def preserve_source_timing_metrics(original: str, rewritten: str) -> str:
+    """Puts Cognizant query-time and latency figures back when a rewrite drops them."""
+    if _has_timing_marker(original, "300ms") and not _has_timing_marker(rewritten, "300ms"):
+        rewritten = _append_metric_clause(
+            rewritten,
+            r"\\resumeItem\{([^}]*(?:N\+1|single-digit round trips)[^}]*)\}",
+            _QUERY_TIME_CLAUSE,
+        )
+    if _has_timing_marker(original, "700ms") and not _has_timing_marker(rewritten, "700ms"):
+        rewritten = _append_metric_clause(
+            rewritten,
+            r"\\resumeItem\{([^}]*(?:slowest validator|Task\.WhenAll|CompletableFuture)[^}]*)\}",
+            _LATENCY_CLAUSE,
+        )
+    return rewritten
+
+
 def clean_cognizant_guardrails(latex: str) -> str:
-    """Removes any accidental mentions of GitHub Actions, CI/CD, RabbitMQ, or Cloudflare from Cognizant."""
+    """Removes GitHub Actions, RabbitMQ, or Cloudflare from Cognizant. Jenkins CI/CD stays."""
     cog_match = re.search(
-        r"(\\resumeSubheading\s*\{[^}]*Cognizant.*?)(\s*\\resumeSubheading|\s*\\resumeSubHeadingListEnd|\s*\\end\{itemize\}|\Z)",
+        r"(\\resume(?:Subheading|JobHeading)\s*\{[^}]*Cognizant.*?)(\s*\\resume(?:Subheading|JobHeading)|\s*\\resumeSubHeadingListEnd|\s*\\end\{itemize\}|\Z)",
         latex,
         flags=re.DOTALL | re.IGNORECASE,
     )
     if cog_match:
         cog_block = cog_match.group(1)
         cleaned_cog = re.sub(
-            r"\\resumeItem\{[^}]*(?:GitHub Actions|CI/CD|RabbitMQ|Cloudflare)[^}]*\}\s*",
+            r"\\resumeItem\{[^}]*(?:GitHub Actions|RabbitMQ|Cloudflare)[^}]*\}\s*",
             "",
             cog_block,
             flags=re.IGNORECASE,
@@ -533,36 +492,92 @@ DOTNET_COGNIZANT_BLOCK = r"""  \resumeSubheading
     {Cognizant Technology Solutions}{Software Development Engineer}{Feb 2022}{Aug 2024}
   \resumeItemListStart
     \resumeItem{Developed C\# and ASP.NET Core (.NET 6/8) microservices for policy onboarding and validation on a healthcare insurance platform, exposing Swagger/OpenAPI-documented REST APIs and persisting client metadata in MongoDB and relational records in SQL Server at 20K+ peak hourly requests.}
-    \resumeItem{Eliminated N+1 query patterns in policy audit and reporting endpoints by replacing per-row lookups with batched LINQ queries, Entity Framework Core eager loading, composite indexes, and SQL Server stored procedures, collapsing dozens of queries per request into single-digit round trips.}
+    \resumeItem{Eliminated N+1 query patterns in policy audit and reporting endpoints by replacing per-row lookups with batched LINQ queries, Entity Framework Core eager loading, composite indexes, and SQL Server stored procedures, collapsing dozens of queries per request into single-digit round trips and cutting query time by ~70\% (from ~1s to ~300ms).}
     \resumeItem{Implemented multi-tier Redis distributed caching with IDistributedCache and deploy-time warm-up for policy reference data, moving the bulk of repeated read traffic off SQL Server during peak onboarding windows.}
-    \resumeItem{Parallelized validation workflows with async/await and Task.WhenAll, replacing sequential downstream calls with concurrent execution so end-to-end validation time tracked the slowest validator instead of the sum.}
+    \resumeItem{Monitored microservice health and debugged production issues using Azure Monitor and Application Insights logs and metrics.}
+    \resumeItem{Supported DevOps practices by containerizing backend services with Docker and deploying them to Azure Container Apps, enabling consistent multi-region rollouts.}
+    \resumeItem{Extended the team's existing Jenkins CI/CD pipelines for build, test, and deployment of backend microservices.}
+    \resumeItem{Parallelized validation workflows with async/await and Task.WhenAll, replacing sequential downstream calls with concurrent execution so end-to-end validation time tracked the slowest validator instead of the sum, cutting latency by ~65\% (from ~2s to ~700ms).}
     \resumeItem{Refactored duplicate business logic across 8+ microservices into shared ASP.NET Core service-layer components following SOLID principles, with centralized exception-handling middleware and request validation.}
-    \resumeItem{Secured REST endpoints with ASP.NET Core authentication, OAuth2, and JWT integrated with AWS Cognito, implementing role-based authorization policies.}
+    \resumeItem{Secured REST endpoints with ASP.NET Core authentication, OAuth2, and JWT integrated with Azure AD (Microsoft Entra ID), implementing role-based authorization policies.}
     \resumeItem{Raised backend coverage to 70\% with xUnit and Moq on onboarding and validation workflows. Added structured logging and application metrics, and released the services through Azure DevOps build and release pipelines.}
   \resumeItemListEnd"""
 
+JAVA_COGNIZANT_BLOCK = r"""  \resumeSubheading
+    {Cognizant Technology Solutions}{Software Development Engineer}{Feb 2022}{Aug 2024}
+  \resumeItemListStart
+    \resumeItem{Developed Java 11 and Spring Boot microservices for policy onboarding and validation on a healthcare insurance platform, exposing REST APIs and persisting client metadata in MongoDB and relational records in SQL Server at 20K+ peak hourly requests.}
+    \resumeItem{Eliminated N+1 query patterns in policy audit and reporting endpoints by replacing per-row lookups with batched Spring Data JPA/Hibernate fetches and composite indexes across PostgreSQL and SQL Server, collapsing dozens of queries per request into single-digit round trips and cutting query time by ~70\% (from ~1s to ~300ms).}
+    \resumeItem{Implemented multi-tier Redis caching with deploy-time warm-up for policy reference data, moving the bulk of read traffic off SQL Server during peak onboarding windows.}
+    \resumeItem{Monitored microservice health and debugged production issues using AWS CloudWatch logs and metrics.}
+    \resumeItem{Supported DevOps practices by containerizing backend services with Docker and deploying them to AWS ECS, enabling consistent multi-region rollouts.}
+    \resumeItem{Extended the team's existing Jenkins CI/CD pipelines for build, test, and deployment of backend microservices.}
+    \resumeItem{Parallelized validation workflows with CompletableFuture and ExecutorService, replacing sequential downstream calls with concurrent execution so end-to-end validation time tracked the slowest validator instead of the sum, cutting latency by ~65\% (from ~2s to ~700ms).}
+    \resumeItem{Refactored duplicate business logic across 8+ microservices into shared Spring Boot service-layer components with centralized exception handling and Spring MVC request validation.}
+    \resumeItem{Secured REST endpoints with Spring Security OAuth2 and AWS Cognito, implementing JWT authentication and role-based access control for enterprise IAM.}
+    \resumeItem{Developed JUnit 5 and Mockito test suites covering business-critical onboarding and validation workflows, raising backend coverage to 70\%.}
+  \resumeItemListEnd"""
+
+DOTNET_GOSPACE_BLOCK = r"""  \resumeSubheading
+    {GoSpace}{Software Engineer}{Sep 2026}{Present}
+  \resumeItemListStart
+    \resumeItem{Engineered an interactive spatial site-planning tool in React 19, TypeScript, and Zustand, enabling field electricians and project managers to overlay EV chargers, electrical panels, conduit runs, and ADA stalls directly onto aerial site imagery.}
+    \resumeItem{Developed RESTful Web APIs using C\# and ASP.NET Core (.NET 8) to digitize EV charger intake surveys across 7 compliance sections (breaker panel schedules, transformer kVA, conduit trenching, and utility demand).}
+    \resumeItem{Designed PostgreSQL relational schemas and JSONB columns with Entity Framework Core and LINQ to persist semi-structured checklist payloads and canvas coordinates, using composite indexing for sub-50ms query lookups.}
+    \resumeItem{Implemented an automated document pipeline using AWS S3 with presigned URLs to handle direct mobile uploads of high-resolution site photos and utility bills, containerizing services with Docker and generating permit-ready vector PDF exhibits.}
+  \resumeItemListEnd"""
+
+JAVA_GOSPACE_BLOCK = r"""  \resumeSubheading
+    {GoSpace}{Software Engineer}{Sep 2026}{Present}
+  \resumeItemListStart
+    \resumeItem{Engineered an interactive spatial site-planning tool in React 19, TypeScript, and Zustand, enabling field electricians and project managers to overlay EV chargers, electrical panels, conduit runs, and ADA stalls directly onto aerial site imagery.}
+    \resumeItem{Developed RESTful backend microservices using Java 17 and Spring Boot to digitize EV charger intake surveys across 7 compliance sections (breaker panel schedules, transformer kVA, conduit trenching, and utility demand).}
+    \resumeItem{Designed PostgreSQL schemas combining relational tables with JSONB to persist semi-structured electrical checklist payloads and canvas coordinate documents, utilizing Spring Data JPA and composite indexing for sub-50ms query lookups.}
+    \resumeItem{Implemented an automated document pipeline using AWS S3 with presigned URLs to handle direct mobile uploads of high-resolution site photos and utility bills, containerizing services with Docker and generating permit-ready vector PDF exhibits.}
+  \resumeItemListEnd"""
+
+NODE_GOSPACE_BLOCK = r"""  \resumeSubheading
+    {GoSpace}{Software Engineer}{Sep 2026}{Present}
+  \resumeItemListStart
+    \resumeItem{Built an interactive spatial site-planning tool in React 19, TypeScript, HTML, CSS, and Zustand, overlaying EV chargers, panels, and conduit runs onto aerial imagery.}
+    \resumeItem{Developed Node.js and Express REST microservices in TypeScript for EV charger intake surveys with input data validation across 7 compliance sections.}
+    \resumeItem{Designed PostgreSQL relational data models and JSONB schemas with Prisma ORM and composite indexing for sub-50ms lookups.}
+    \resumeItem{Implemented an AWS S3 presigned-URL mobile upload pipeline and Dockerized PDF exhibit services, using Git, automated Jest tests, and code reviews.}
+  \resumeItemListEnd"""
+
+PYTHON_GOSPACE_BLOCK = r"""  \resumeSubheading
+    {GoSpace}{Software Engineer}{Sep 2026}{Present}
+  \resumeItemListStart
+    \resumeItem{Built an interactive spatial site-planning tool in React 19, TypeScript, HTML, CSS, and Zustand, overlaying EV chargers, panels, and conduit runs onto aerial imagery.}
+    \resumeItem{Developed asynchronous Python and FastAPI REST APIs for EV charger intake surveys with Pydantic data validation across 7 compliance sections.}
+    \resumeItem{Designed PostgreSQL relational data models and JSONB schemas with SQLAlchemy and composite indexing for sub-50ms lookups.}
+    \resumeItem{Implemented an AWS S3 presigned-URL mobile upload pipeline and Dockerized PDF exhibit services, using Git, automated pytest suites, and code reviews.}
+  \resumeItemListEnd"""
+
 DOTNET_USF_BLOCK = r"""  \resumeSubheading
-    {University of South Florida}{Graduate Research Assistant, Software Engineer}{Jan 2025}{May 2026}
+    {University of South Florida}{Software Engineer}{Jan 2025}{Aug 2026}
   \resumeItemListStart
     \resumeItem{Prototyped a Behavioral Health Workflow Platform supporting session tracking, therapist workflows, and clinic resource utilization for behavioral health services.}
     \resumeItem{Engineered C\# and .NET 8 microservices to model therapist productivity, billable vs. non-billable hours, session activity, and physical room utilization across daily, weekly, and monthly reporting periods, exposing Swagger/OpenAPI-documented APIs.}
     \resumeItem{Built PostgreSQL data pipelines using Entity Framework Core and LINQ to organize session and operational data for utilization and financial analysis.}
-    \resumeItem{Implemented AWS Cognito and PostgreSQL synchronization for role-based access, therapist accounts, and administrator profiles within the prototype.}
+    \resumeItem{Implemented AWS Cognito and PostgreSQL synchronization for role-based access across 7 user roles (patient, BCBA, BA, org owner, scheduler, admin, system admin) within the prototype.}
     \resumeItem{Designed session lifecycle workflows with state transitions, automated status restoration, granular session activity auditing, and Excel data exports using ClosedXML.}
     \resumeItem{Built React 18 and TypeScript dashboards with utilization metrics, Recharts trend visualizations, and custom date-range reporting.}
     \resumeItem{Developed xUnit and Moq test suites to validate backend workflows, data processing, and session state transitions.}
+    \resumeItem{Containerized application services with Docker and automated build, test, and deployment through GitHub Actions CI/CD pipelines.}
   \resumeItemListEnd"""
 
 JAVA_USF_BLOCK = r"""  \resumeSubheading
-    {University of South Florida}{Graduate Research Assistant, Software Engineer}{Jan 2025}{May 2026}
+    {University of South Florida}{Software Engineer}{Jan 2025}{Aug 2026}
   \resumeItemListStart
     \resumeItem{Prototyped a Behavioral Health Workflow Platform supporting session tracking, therapist workflows, and clinic resource utilization for behavioral health services.}
     \resumeItem{Engineered Java 17 and Spring Boot microservices to model therapist productivity, billable vs. non-billable hours, session activity, and physical room utilization across daily, weekly, and monthly reporting periods.}
     \resumeItem{Built PostgreSQL data pipelines using jOOQ to organize session and operational data for utilization and financial analysis.}
-    \resumeItem{Implemented AWS Cognito and PostgreSQL synchronization for role-based access, therapist accounts, and administrator profiles within the prototype.}
+    \resumeItem{Implemented AWS Cognito and PostgreSQL synchronization for role-based access across 7 user roles (patient, BCBA, BA, org owner, scheduler, admin, system admin) within the prototype.}
     \resumeItem{Designed session lifecycle workflows with state transitions, automated status restoration, granular session activity auditing, and Excel data exports using Apache POI.}
     \resumeItem{Built React 18 and TypeScript dashboards with utilization metrics, Recharts trend visualizations, and custom date-range reporting.}
     \resumeItem{Developed JUnit 5 and Mockito test suites to validate backend workflows, data processing, and session state transitions.}
+    \resumeItem{Containerized application services with Docker and automated build, test, and deployment through GitHub Actions CI/CD pipelines.}
   \resumeItemListEnd"""
 
 
@@ -574,7 +589,7 @@ def adapt_resume_for_dotnet(latex: str, request: RewriteRequest) -> str:
         center_text = center_match.group(1)
         if "Java" in center_text or "Spring" in center_text:
             dotnet_summary = (
-                r"\textit{Full Stack Software Engineer with 3+ years of experience specializing in C\#, .NET 6/8 and ASP.NET Core, and distributed systems alongside modern React frontends. "
+                r"\textit{Full Stack Software Engineer with 4+ years of professional experience specializing in C\#, .NET 6/8 and ASP.NET Core, and distributed systems alongside modern React frontends. "
                 r"Experienced in enterprise Web APIs (Swagger/OpenAPI), Entity Framework Core and SQL Server optimization, Azure DevOps pipelines, Azure and AWS cloud services, structured logging and metrics, and building AI-in-the-loop solutions with custom AI skills and automated evaluation pipelines.}"
             )
             new_center = re.sub(
@@ -589,6 +604,41 @@ def adapt_resume_for_dotnet(latex: str, request: RewriteRequest) -> str:
             latex = latex[: center_match.start(1)] + new_center + latex[center_match.end(1) :]
 
     # 2. Experience section guards (Cognizant -> .NET, USF -> .NET)
+    uses_job_heading = r"\newcommand{\resumeJobHeading}" in latex or r"\resumeJobHeading" in latex
+
+    def _to_job_heading(block: str) -> str:
+        if not uses_job_heading:
+            return block
+        return re.sub(
+            r"\\resumeSubheading\s*\n?\s*\{([^}]*)\}\{([^}]*)\}\{([^}]*)\}\{([^}]*)\}",
+            lambda m: f"\\resumeJobHeading{{{m.group(1)}}}{{{m.group(2)}}}{{{m.group(3)} -- {m.group(4)}}}",
+            block,
+            count=1,
+        )
+
+    def _adapt_cognizant_dotnet_inplace(cog_text: str) -> str:
+        """Update Java/Spring wording in Cognizant to .NET/C# in-place without replacing bullets."""
+        replacements = [
+            (r"\bJava\s*11\s*/\s*Spring\s*Boot\b", r"C\\# / ASP.NET Core (.NET 8)"),
+            (r"\bJava\s*(?:11|17|21)?\s*(?:and|&|/)\s*Spring\s*Boot\b", r"C\\# and ASP.NET Core (.NET 8)"),
+            (r"\bSpring\s*Boot\s*REST\s*APIs\b", r"ASP.NET Core Web APIs"),
+            (r"\bSpring\s*Boot\b", r"ASP.NET Core"),
+            (r"\bSpring\s*Security\s*OAuth2/JWT\b", r"ASP.NET Core OAuth2/JWT"),
+            (r"\bSpring\s*Security\b", r"ASP.NET Core Identity"),
+            (r"\bCompletableFuture\b", r"async/await and Task.WhenAll"),
+            (r"\bbatched\s*JPA/Hibernate\s*fetching\b", r"batched Entity Framework Core eager loading and LINQ"),
+            (r"\b(?:Spring\s*Data\s*)?JPA/Hibernate\b", r"Entity Framework Core and LINQ"),
+            (r"\bHibernate\b", r"Entity Framework Core"),
+            (r"\bAWS\s*Cognito\s*RBAC\b", r"Azure AD (Microsoft Entra ID) RBAC"),
+            (r"\bAWS\s*EKS\s*\(Kubernetes\)", r"Azure Kubernetes Service (AKS)"),
+            (r"\bJUnit\s*5\b", r"xUnit"),
+            (r"\bMockito\b", r"Moq"),
+        ]
+        updated = cog_text
+        for pat, rep in replacements:
+            updated = re.sub(pat, rep, updated, flags=re.IGNORECASE)
+        return updated
+
     exp_match = re.search(
         r"(\\section\{(?:EXPERIENCE|Work Experience)\}.*?)(?=\\section\{|\\end\{document\}|\Z)",
         latex,
@@ -597,39 +647,70 @@ def adapt_resume_for_dotnet(latex: str, request: RewriteRequest) -> str:
     if exp_match:
         exp_block = exp_match.group(1)
 
+        # GoSpace Experience guard (.NET) - ignore commented-out entries
+        gospace_match = re.search(
+            r"(?m)^([ \t]*\\resume(?:Subheading|JobHeading)\s*\{[^}]*GoSpace.*?)(\s*\\resume(?:Subheading|JobHeading)|\s*\\resumeSubHeadingListEnd|\s*\\end\{itemize\}|\Z)",
+            exp_block,
+            flags=re.DOTALL | re.IGNORECASE,
+        )
+        if gospace_match:
+            gospace_content = gospace_match.group(1)
+            if "Node" in gospace_content or "Express" in gospace_content or "FastAPI" in gospace_content or "Python" in gospace_content or "Spring" in gospace_content:
+                exp_block = exp_block[: gospace_match.start(1)] + _to_job_heading(DOTNET_GOSPACE_BLOCK) + "\n\n" + exp_block[gospace_match.start(2) :]
+
         # 2a. Cognizant Experience guard
         cog_match = re.search(
-            r"(\\resumeSubheading\s*\{[^}]*Cognizant.*?)(\s*\\resumeSubheading|\s*\\resumeSubHeadingListEnd|\s*\\end\{itemize\}|\Z)",
+            r"(?m)^([ \t]*\\resume(?:Subheading|JobHeading)\s*\{[^}]*Cognizant.*?)(\s*\\resume(?:Subheading|JobHeading)|\s*\\resumeSubHeadingListEnd|\s*\\end\{itemize\}|\Z)",
             exp_block,
             flags=re.DOTALL | re.IGNORECASE,
         )
         if cog_match:
             cog_content = cog_match.group(1)
             if "Java" in cog_content or "Spring" in cog_content or "JUnit" in cog_content or "jOOQ" in cog_content or "CompletableFuture" in cog_content:
-                exp_block = exp_block[: cog_match.start(1)] + DOTNET_COGNIZANT_BLOCK + "\n\n" + exp_block[cog_match.start(2) :]
+                if uses_job_heading:
+                    adapted_cog = _adapt_cognizant_dotnet_inplace(cog_content)
+                    exp_block = exp_block[: cog_match.start(1)] + adapted_cog + exp_block[cog_match.end(1) :]
+                else:
+                    exp_block = exp_block[: cog_match.start(1)] + DOTNET_COGNIZANT_BLOCK + "\n\n" + exp_block[cog_match.start(2) :]
 
         # 2b. USF Experience guard
         usf_match = re.search(
-            r"(\\resumeSubheading\s*\{[^}]*South Florida.*?)(\s*\\resumeSubheading|\s*\\resumeSubHeadingListEnd|\s*\\end\{itemize\}|\Z)",
+            r"(?m)^([ \t]*\\resume(?:Subheading|JobHeading)\s*\{[^}]*South Florida.*?)(\s*\\resume(?:Subheading|JobHeading)|\s*\\resumeSubHeadingListEnd|\s*\\end\{itemize\}|\Z)",
             exp_block,
             flags=re.DOTALL | re.IGNORECASE,
         )
         if usf_match:
             usf_content = usf_match.group(1)
-            if "Python" in usf_content or "Flask" in usf_content or "Django" in usf_content or ("C#" not in usf_content and ".NET" not in usf_content) or "Spring" in usf_content:
-                exp_block = exp_block[: usf_match.start(1)] + DOTNET_USF_BLOCK + "\n\n" + exp_block[usf_match.start(2) :]
+            if "SHIELD Lab" in usf_content:
+                # Adapt the SHIELD Lab role in-place to C# / .NET 8 instead of replacing with old Behavioral Health block
+                adapted_usf = re.sub(r"\bJava\s*21\b", r"C\\#/.NET 8", usf_content)
+                adapted_usf = re.sub(r"\bJava\b", r"C\\#", adapted_usf)
+                exp_block = exp_block[: usf_match.start(1)] + adapted_usf + exp_block[usf_match.end(1) :]
+            elif "Python" in usf_content or "Flask" in usf_content or "Django" in usf_content or ("C#" not in usf_content and ".NET" not in usf_content) or "Spring" in usf_content:
+                exp_block = exp_block[: usf_match.start(1)] + _to_job_heading(DOTNET_USF_BLOCK) + "\n\n" + exp_block[usf_match.start(2) :]
 
         latex = latex[: exp_match.start(1)] + exp_block + latex[exp_match.end(1) :]
 
     # 3. SKILLS Section: Purge Java frameworks and inject .NET technologies
     section_match = re.search(
-        r"(\\section\{(?:TECHNICAL )?SKILLS\}.*?)(?=\\section\{|\Z)",
+        r"(\\section\{(?:TECHNICAL )?SKILLS\}.*?)(?=\\section\{|\\end\{document\}|\Z)",
         latex,
         flags=re.DOTALL | re.IGNORECASE,
     )
     if section_match:
         sec = section_match.group(1)
-        if "Spring" in sec or "jOOQ" in sec or "JUnit" in sec or ("Java" in sec and "C#" not in sec):
+        if uses_job_heading and r"\textbf{Languages}{:" in sec:
+            # Update the sb2nov Technical Skills block in-place to preserve layout & 1-page fit
+            sec = re.sub(r"Java\s*11/17/21", r"C\\#, .NET 8", sec)
+            sec = re.sub(
+                r"Spring Boot,\s*Spring Security,\s*Spring Data JPA,\s*Hibernate",
+                r"ASP.NET Core, Entity Framework Core, LINQ",
+                sec,
+            )
+            sec = re.sub(r"JUnit\s*5,\s*Mockito", r"xUnit, Moq", sec)
+            sec = re.sub(r"AWS\s*\(EKS,\s*S3,\s*Cognito\)", r"Azure (AKS, Blob Storage, Entra ID), AWS (S3)", sec)
+            latex = latex[: section_match.start(1)] + sec + latex[section_match.end(1) :]
+        elif "Spring" in sec or "jOOQ" in sec or "JUnit" in sec or ("Java" in sec and "C#" not in sec):
             from .skills_data import get_skills_template_for_stack
             dotnet_tmpl = get_skills_template_for_stack("dotnet")
             if dotnet_tmpl and "raw_latex" in dotnet_tmpl:
@@ -657,6 +738,37 @@ def adapt_resume_for_java(latex: str, request: RewriteRequest) -> str:
     # Enforce reverse-chronological order: USF then Cognizant
     latex = enforce_reverse_chronological_experience(latex)
 
+    # GoSpace Experience guard (Java) - ignore commented-out entries
+    uses_job_heading = r"\newcommand{\resumeJobHeading}" in latex or r"\resumeJobHeading" in latex
+
+    def _to_job_heading(block: str) -> str:
+        if not uses_job_heading:
+            return block
+        return re.sub(
+            r"\\resumeSubheading\s*\n?\s*\{([^}]*)\}\{([^}]*)\}\{([^}]*)\}\{([^}]*)\}",
+            lambda m: f"\\resumeJobHeading{{{m.group(1)}}}{{{m.group(2)}}}{{{m.group(3)} -- {m.group(4)}}}",
+            block,
+            count=1,
+        )
+
+    exp_match_g = re.search(
+        r"(\\section\{(?:EXPERIENCE|Work Experience)\}.*?)(?=\\section\{|\\end\{document\}|\Z)",
+        latex,
+        flags=re.DOTALL | re.IGNORECASE,
+    )
+    if exp_match_g:
+        exp_b = exp_match_g.group(1)
+        gospace_m = re.search(
+            r"(?m)^([ \t]*\\resume(?:Subheading|JobHeading)\s*\{[^}]*GoSpace.*?)(\s*\\resume(?:Subheading|JobHeading)|\s*\\resumeSubHeadingListEnd|\s*\\end\{itemize\}|\Z)",
+            exp_b,
+            flags=re.DOTALL | re.IGNORECASE,
+        )
+        if gospace_m:
+            gc = gospace_m.group(1)
+            if "Node" in gc or "Express" in gc or "FastAPI" in gc or "Python" in gc or "ASP.NET" in gc or "C#" in gc or "Google Earth" in gc or "CAD" in gc:
+                exp_b = exp_b[: gospace_m.start(1)] + _to_job_heading(JAVA_GOSPACE_BLOCK) + "\n\n" + exp_b[gospace_m.start(2) :]
+                latex = latex[: exp_match_g.start(1)] + exp_b + latex[exp_match_g.end(1) :]
+
     # USF Experience guard (adapt USF to Java/Spring Boot Behavioral Health platform if still Python)
     exp_match = re.search(
         r"(\\section\{(?:EXPERIENCE|Work Experience)\}.*?)(?=\\section\{|\\end\{document\}|\Z)",
@@ -666,31 +778,238 @@ def adapt_resume_for_java(latex: str, request: RewriteRequest) -> str:
     if exp_match:
         exp_block = exp_match.group(1)
         usf_match = re.search(
-            r"(\\resumeSubheading\s*\{[^}]*South Florida.*?)(\s*\\resumeSubheading|\s*\\resumeSubHeadingListEnd|\s*\\end\{itemize\}|\Z)",
+            r"(?m)^([ \t]*\\resume(?:Subheading|JobHeading)\s*\{[^}]*South Florida.*?)(\s*\\resume(?:Subheading|JobHeading)|\s*\\resumeSubHeadingListEnd|\s*\\end\{itemize\}|\Z)",
             exp_block,
             flags=re.DOTALL | re.IGNORECASE,
         )
         if usf_match:
             usf_content = usf_match.group(1)
             if "Python" in usf_content or "Flask" in usf_content or ("Java" not in usf_content and "Spring" not in usf_content):
-                exp_block = exp_block[: usf_match.start(1)] + JAVA_USF_BLOCK + "\n\n" + exp_block[usf_match.start(2) :]
+                exp_block = exp_block[: usf_match.start(1)] + _to_job_heading(JAVA_USF_BLOCK) + "\n\n" + exp_block[usf_match.start(2) :]
+                latex = latex[: exp_match.start(1)] + exp_block + latex[exp_match.end(1) :]
+
+        # Cognizant Experience guard (adapt Cognizant to Java if C#/.NET)
+        cog_match = re.search(
+            r"(?m)^([ \t]*\\resume(?:Subheading|JobHeading)\s*\{[^}]*Cognizant.*?)(\s*\\resume(?:Subheading|JobHeading)|\s*\\resumeSubHeadingListEnd|\s*\\end\{itemize\}|\Z)",
+            exp_block,
+            flags=re.DOTALL | re.IGNORECASE,
+        )
+        if cog_match:
+            cog_content = cog_match.group(1)
+            if "C#" in cog_content or ".NET" in cog_content or "ASP.NET" in cog_content:
+                exp_block = exp_block[: cog_match.start(1)] + _to_job_heading(JAVA_COGNIZANT_BLOCK) + "\n\n" + exp_block[cog_match.start(2) :]
                 latex = latex[: exp_match.start(1)] + exp_block + latex[exp_match.end(1) :]
 
     return latex
 
 
 def adapt_resume_for_node(latex: str, request: RewriteRequest) -> str:
-    """Ensures Node.js/TypeScript skills and summary are properly reflected for Node/Fullstack roles."""
+    """Ensures GoSpace (Node.js/TypeScript) experience and Node.js/TypeScript skills are reflected for Node/Fullstack roles."""
+    uses_job_heading = r"\newcommand{\resumeJobHeading}" in latex or r"\resumeJobHeading" in latex
+    gospace_block = NODE_GOSPACE_BLOCK
+    if uses_job_heading:
+        gospace_block = re.sub(
+            r"\\resumeSubheading\s*\n?\s*\{([^}]*)\}\{([^}]*)\}\{([^}]*)\}\{([^}]*)\}",
+            lambda m: f"\\resumeJobHeading{{{m.group(1)}}}{{{m.group(2)}}}{{{m.group(3)} -- {m.group(4)}}}",
+            gospace_block,
+            count=1,
+        )
+
+    exp_match = re.search(
+        r"(\\section\{(?:EXPERIENCE|Work Experience)\}.*?)(?=\\section\{|\\end\{document\}|\Z)",
+        latex,
+        flags=re.DOTALL | re.IGNORECASE,
+    )
+    if exp_match:
+        exp_block = exp_match.group(1)
+        gospace_m = re.search(
+            r"(?m)^([ \t]*\\resume(?:Subheading|JobHeading)\s*\{[^}]*GoSpace.*?)(\s*\\resume(?:Subheading|JobHeading)|\s*\\resumeSubHeadingListEnd|\s*\\end\{itemize\}|\Z)",
+            exp_block,
+            flags=re.DOTALL | re.IGNORECASE,
+        )
+        if gospace_m:
+            gc = gospace_m.group(1)
+            if "Node" not in gc and "Express" not in gc and "TypeScript" not in gc:
+                exp_block = exp_block[: gospace_m.start(1)] + gospace_block + "\n\n" + exp_block[gospace_m.start(2) :]
+                latex = latex[: exp_match.start(1)] + exp_block + latex[exp_match.end(1) :]
+        else:
+            list_start = re.search(
+                r"(\\resumeSubHeadingListStart|\\begin\{itemize\}(?:\[[^\]]*\])?)",
+                exp_block,
+            )
+            if list_start:
+                insert_pos = exp_match.start(1) + list_start.end(1)
+                latex = latex[:insert_pos] + "\n\n" + gospace_block + "\n" + latex[insert_pos:]
+
     section_match = re.search(
-        r"(\\section\{(?:TECHNICAL )?SKILLS\}.*?)(?=\\section\{|\Z)",
+        r"(\\section\{(?:TECHNICAL )?SKILLS\}.*?)(?=\\section\{|\\end\{document\}|\Z)",
         latex,
         flags=re.DOTALL | re.IGNORECASE,
     )
     if section_match:
         sec = section_match.group(1)
         if "Node.js" not in sec and "Node" not in sec:
-            from .latex_skills import inject_canonical_skills_section
-            latex = inject_canonical_skills_section(latex, "node")
+            if r"\textbf{Frameworks}{:" in sec:
+                sec = re.sub(
+                    r"(\\textbf\{Frameworks\}\{:[^}]*)",
+                    r"\1, Node.js, Express, Next.js",
+                    sec,
+                    count=1,
+                )
+                latex = latex[: section_match.start(1)] + sec + latex[section_match.end(1) :]
+            else:
+                from .latex_skills import inject_canonical_skills_section
+                latex = inject_canonical_skills_section(latex, "node")
+    return latex
+
+
+def adapt_resume_for_python(latex: str, request: RewriteRequest) -> str:
+    """Ensures GoSpace (Python/FastAPI) work experience is included for Python roles."""
+    uses_job_heading = r"\newcommand{\resumeJobHeading}" in latex or r"\resumeJobHeading" in latex
+    gospace_block = PYTHON_GOSPACE_BLOCK
+    if uses_job_heading:
+        gospace_block = re.sub(
+            r"\\resumeSubheading\s*\n?\s*\{([^}]*)\}\{([^}]*)\}\{([^}]*)\}\{([^}]*)\}",
+            lambda m: f"\\resumeJobHeading{{{m.group(1)}}}{{{m.group(2)}}}{{{m.group(3)} -- {m.group(4)}}}",
+            gospace_block,
+            count=1,
+        )
+
+    exp_match = re.search(
+        r"(\\section\{(?:EXPERIENCE|Work Experience)\}.*?)(?=\\section\{|\\end\{document\}|\Z)",
+        latex,
+        flags=re.DOTALL | re.IGNORECASE,
+    )
+    if not exp_match:
+        return latex
+
+    exp_block = exp_match.group(1)
+    gospace_m = re.search(
+        r"(?m)^([ \t]*\\resume(?:Subheading|JobHeading)\s*\{[^}]*GoSpace.*?)(\s*\\resume(?:Subheading|JobHeading)|\s*\\resumeSubHeadingListEnd|\s*\\end\{itemize\}|\Z)",
+        exp_block,
+        flags=re.DOTALL | re.IGNORECASE,
+    )
+    if gospace_m:
+        gc = gospace_m.group(1)
+        if "Python" not in gc and "FastAPI" not in gc:
+            exp_block = exp_block[: gospace_m.start(1)] + gospace_block + "\n\n" + exp_block[gospace_m.start(2) :]
+            latex = latex[: exp_match.start(1)] + exp_block + latex[exp_match.end(1) :]
+    else:
+        list_start = re.search(
+            r"(\\resumeSubHeadingListStart|\\begin\{itemize\}(?:\[[^\]]*\])?)",
+            exp_block,
+        )
+        if list_start:
+            insert_pos = exp_match.start(1) + list_start.end(1)
+            latex = latex[:insert_pos] + "\n\n" + gospace_block + "\n" + latex[insert_pos:]
+
+    # Prioritize Python & FastAPI/SQLAlchemy/Pytest in Technical Skills in-place
+    skills_match = re.search(
+        r"(\\section\{(?:TECHNICAL )?SKILLS\}.*?)(?=\\section\{|\\end\{document\}|\Z)",
+        latex,
+        flags=re.DOTALL | re.IGNORECASE,
+    )
+    if skills_match:
+        sec = skills_match.group(1)
+        if r"\textbf{Languages}{:" in sec:
+            sec = re.sub(
+                r"\\textbf\{Languages\}\{:[^}]*\}",
+                r"\\textbf{Languages}{: Python, SQL, Java 11/17/21, TypeScript}",
+                sec,
+                count=1,
+            )
+            sec = re.sub(
+                r"\\textbf\{Frameworks\}\{:[^}]*\}",
+                r"\\textbf{Frameworks}{: FastAPI, SQLAlchemy, Pydantic, LangGraph, Spring Boot, React, Zustand}",
+                sec,
+                count=1,
+            )
+            sec = re.sub(
+                r"\\textbf\{Testing\}\{:[^}]*\}",
+                r"\\textbf{Testing}{: Pytest, JUnit 5, Mockito}",
+                sec,
+                count=1,
+            )
+            latex = latex[: skills_match.start(1)] + sec + latex[skills_match.end(1) :]
+
+    return latex
+
+
+AI_PROOFSTACK_HEADING_BLOCK = r"""      \resumeProjectHeading
+          {\textbf{ProofStack: Corrective RAG \& MCP Retrieval Graph} $|$ \emph{Python, FastAPI, LangGraph, MCP, pgvector, LangSmith}}{}
+          \resumeItemListStart
+            \resumeItem{Built a corrective RAG system over internal docs that routes retrieval through MCP tool servers, falling back to Tavily web search only when graded evidence is insufficient}
+            \resumeItem{Implemented a LangGraph retrieve-grade-rewrite loop over PostgreSQL pgvector (HNSW) with dense-lexical hybrid ranking, schema validation, and abstention on low evidence}
+            \resumeItem{Served streaming citation-enforced responses via FastAPI and evaluated faithfulness, recall@5, and citation precision in LangSmith on a 50-query golden set}
+          \resumeItemListEnd"""
+
+
+def adapt_resume_for_ai(latex: str, request: RewriteRequest) -> str:
+    """For AI roles on the new base template, swap SkillBeacon for ProofStack and prioritize AI skills."""
+    if r"\resumeProjectHeading" not in latex:
+        return latex
+
+    proj_match = re.search(
+        r"(\\section\{(?:PROJECTS|TECHNICAL PROJECTS)\}.*?)(?=\\section\{|\\end\{document\}|\Z)",
+        latex,
+        flags=re.DOTALL | re.IGNORECASE,
+    )
+    if proj_match and "ProofStack" not in proj_match.group(1):
+        proj_block = proj_match.group(1)
+        sb_match = re.search(
+            r"([ \t]*\\resumeProjectHeading\s*\{[^}]*SkillBeacon.*?(?:\\resumeItemListEnd|\Z))",
+            proj_block,
+            flags=re.DOTALL | re.IGNORECASE,
+        )
+        if sb_match:
+            proj_block = (
+                proj_block[: sb_match.start(1)]
+                + AI_PROOFSTACK_HEADING_BLOCK
+                + proj_block[sb_match.end(1) :]
+            )
+            latex = latex[: proj_match.start(1)] + proj_block + latex[proj_match.end(1) :]
+
+    # Prioritize Python & AI frameworks in Technical Skills in-place
+    skills_match = re.search(
+        r"(\\section\{(?:TECHNICAL )?SKILLS\}.*?)(?=\\section\{|\\end\{document\}|\Z)",
+        latex,
+        flags=re.DOTALL | re.IGNORECASE,
+    )
+    if skills_match:
+        sec = skills_match.group(1)
+        if r"\textbf{Languages}{:" in sec:
+            sec = re.sub(
+                r"\\textbf\{Languages\}\{:[^}]*\}",
+                r"\\textbf{Languages}{: Python, Java 11/17/21, SQL, TypeScript}",
+                sec,
+                count=1,
+            )
+            sec = re.sub(
+                r"\\textbf\{Frameworks\}\{:[^}]*\}",
+                r"\\textbf{Frameworks}{: LangGraph, LangChain, MCP, FastAPI, Transformers.js, Spring Boot, React}",
+                sec,
+                count=1,
+            )
+            sec = re.sub(
+                r"\\textbf\{Architecture\}\{:[^}]*\}",
+                r"\\textbf{GenAI \\& Architecture}{: Corrective RAG, Multi-Agent Systems, Tool Calling, Microservices, Event-Driven Design}",
+                sec,
+                count=1,
+            )
+            sec = re.sub(
+                r"\\textbf\{Databases \\& Messaging\}\{:[^}]*\}",
+                r"\\textbf{Databases \\& Messaging}{: PostgreSQL (pgvector), Supabase, SQL Server, MongoDB, Redis, RabbitMQ}",
+                sec,
+                count=1,
+            )
+            sec = re.sub(
+                r"\\textbf\{Testing\}\{:[^}]*\}",
+                r"\\textbf{Evaluation \\& Testing}{: LangSmith, Pytest, JUnit 5, Mockito}",
+                sec,
+                count=1,
+            )
+            latex = latex[: skills_match.start(1)] + sec + latex[skills_match.end(1) :]
+
     return latex
 
 
@@ -836,11 +1155,11 @@ def enforce_clean_header_title(
 
 
 CANONICAL_SUMMARIES: dict[str, str] = {
-    "dotnet": r"\textit{Full Stack Software Engineer with 3+ years of experience specializing in C\#, .NET 6/8 and ASP.NET Core, and distributed systems alongside modern React frontends. Experienced in enterprise Web APIs, Entity Framework Core optimization, SQL Server architectures, Azure and AWS cloud services, and building AI-in-the-loop solutions with custom AI skills and automated evaluation pipelines.}",
-    "java": r"\textit{Full Stack Software Engineer with 3+ years of experience building high-throughput microservices in Java 11/17 and Spring Boot alongside responsive React/TypeScript frontends. Proven track record in relational and NoSQL database optimization (PostgreSQL, MongoDB, SQL Server), event-driven messaging with RabbitMQ, and building AI-assisted solutions with AI-in-the-loop validation and custom AI skills.}",
-    "python": r"\textit{Full Stack Software Developer with 3+ years of experience building asynchronous backend microservices in Python 3.10+, FastAPI, and React frontends. Proven expertise in relational and NoSQL data modeling (SQLAlchemy, PostgreSQL, MongoDB), background task pipelines with RabbitMQ and Redis, and building production AI solutions with AI-in-the-loop workflows.}",
-    "node": r"\textit{AI \& Software Engineer with 4+ years of experience building scalable backend services and production agentic AI systems across Node.js, Python, and AWS. Specializing in multi-agent orchestration (Claude Code, LangGraph, CrewAI, AWS Bedrock), Model Context Protocol (MCP) server development, and developer productivity tooling, with hands-on experience in custom agent harnesses, enterprise API integrations, human-in-the-loop workflows, and LLM observability with LangSmith and CloudWatch.}",
-    "ai": r"\textit{AI \& Software Engineer with 4+ years of experience building production LLM systems and scalable backend services. Specializing in LangGraph multi-agent orchestration, Model Context Protocol (MCP) tool integration, agentic and corrective RAG, and LangSmith evaluation pipelines, on a foundation of high-throughput Java and Python microservices, PostgreSQL, Redis caching, and AWS.}",
+    "dotnet": r"\textit{Full Stack Software Engineer with 4+ years of professional experience specializing in C\#, .NET 6/8 and ASP.NET Core, and distributed systems alongside modern React frontends. Experienced in enterprise Web APIs (Swagger/OpenAPI), Entity Framework Core and SQL Server optimization, Azure DevOps pipelines, Azure and AWS cloud services, structured logging and metrics, and building AI-in-the-loop solutions with custom AI skills and automated evaluation pipelines.}",
+    "java": r"\textit{Software Engineer with 4+ years of professional experience building scalable backend systems with Java, Spring Boot, and Python. Experienced in microservices, distributed systems, asynchronous processing, database optimization, AWS, and AI-assisted software development.}",
+    "python": r"\textit{Full Stack Software Developer with 4+ years of professional experience building asynchronous backend microservices in Python 3.10+, FastAPI, and React frontends. Proven expertise in relational and NoSQL data modeling (SQLAlchemy, PostgreSQL, MongoDB), background task pipelines with RabbitMQ and Redis, and building production AI solutions with AI-in-the-loop workflows.}",
+    "node": r"\textit{AI \& Software Engineer with 4+ years of professional experience building scalable backend services and production agentic AI systems across Node.js, Python, and AWS. Specializing in multi-agent orchestration (Claude Code, LangGraph, CrewAI, AWS Bedrock), Model Context Protocol (MCP) server development, and developer productivity tooling, with hands-on experience in custom agent harnesses, enterprise API integrations, human-in-the-loop workflows, and LLM observability with LangSmith and CloudWatch.}",
+    "ai": r"\textit{AI \& Software Engineer with 4+ years of professional experience building production LLM systems and scalable backend services. Specializing in LangGraph multi-agent orchestration, Model Context Protocol (MCP) tool integration, agentic and corrective RAG, and LangSmith evaluation pipelines, on a foundation of high-throughput Java and Python microservices, PostgreSQL, Redis caching, and AWS.}",
 }
 
 
@@ -904,7 +1223,7 @@ def normalize_summary_placement(latex: str | None, target_stack: str = "python")
                     + new_center
                     + latex[center_match.end(1) :]
                 )
-        else:
+        elif extracted_summary or r"\resumeHeadingContact" in latex:
             end_center_idx = center_block.rfind(r"\end{center}")
             if end_center_idx != -1:
                 before_end = center_block[:end_center_idx].rstrip()
@@ -932,19 +1251,15 @@ def rewrite_resume(request: RewriteRequest) -> RewriteResponse:
 
     original_input_latex = request.resume_latex
 
-    # Route to canonical archetype template if incoming LaTeX is default,
-    # or lacks the target archetype's signature structure.
+    # Route to canonical archetype template only if incoming LaTeX is empty
+    # or is a skeleton without any experience/subheading macros.
     archetype_latex = get_archetype_latex(target_stack)
     if archetype_latex:
-        is_tarun_base = "Tarun Mannava" in request.resume_latex or "tarun" in request.resume_latex.lower()
-        is_default_or_old = (
-            (is_tarun_base and target_stack == "ai" and "ProofStack" not in request.resume_latex)
-            or (is_tarun_base and target_stack == "node" and "ProofStack" not in request.resume_latex)
-            or (is_tarun_base and target_stack in ("java", "dotnet") and "Behavioral Health" not in request.resume_latex)
-            or (is_tarun_base and target_stack == "python" and "FastAPI" not in request.resume_latex)
-            or len(request.resume_latex.strip()) == 0
+        has_structured_entries = (
+            "\\resumeSubheading" in request.resume_latex
+            or "\\resumeJobHeading" in request.resume_latex
         )
-        if is_default_or_old:
+        if len(request.resume_latex.strip()) == 0 or not has_structured_entries:
             request.resume_latex = archetype_latex
 
     resume_text = latex_to_text(request.resume_latex)
@@ -964,6 +1279,9 @@ def rewrite_resume(request: RewriteRequest) -> RewriteResponse:
 
     missing_terms = [kw.term for kw in initial_score.missing_keywords]
     unsupported_terms = [kw.term for kw in initial_score.unsupported_keywords]
+    min_qual_requirements = extract_qualification_requirements(
+        request.job_description, resume_text
+    )
 
     prompt = build_user_prompt(
         request=request,
@@ -971,6 +1289,7 @@ def rewrite_resume(request: RewriteRequest) -> RewriteResponse:
         unsupported_terms=unsupported_terms,
         target_stack=target_stack,
         industry=industry,
+        min_qual_requirements=min_qual_requirements,
     )
 
     res = generate_rewrite(prompt, request.align_titles)
@@ -1020,6 +1339,10 @@ def rewrite_resume(request: RewriteRequest) -> RewriteResponse:
     # Clean any accidental GitHub Actions or CI/CD mentions from Cognizant
     rewritten = clean_cognizant_guardrails(rewritten)
 
+    # The model often drops source timing figures because percentage gains are banned.
+    # Put back only the figures that were already in the resume sent to the model.
+    rewritten = preserve_source_timing_metrics(request.resume_latex, rewritten)
+
     # If target stack is Java, ensure Cognizant appears after USF and adapt USF to Java
     if target_stack == "java":
         rewritten = adapt_resume_for_java(rewritten, request)
@@ -1032,8 +1355,16 @@ def rewrite_resume(request: RewriteRequest) -> RewriteResponse:
     if target_stack == "node":
         rewritten = adapt_resume_for_node(rewritten, request)
 
-    # Enforce strict reverse-chronological Experience order (USF -> Cognizant) across all stacks
-    rewritten = enforce_reverse_chronological_experience(rewritten)
+    # If target stack is Python, include GoSpace (Python/FastAPI) work experience
+    if target_stack == "python":
+        rewritten = adapt_resume_for_python(rewritten, request)
+
+    # If target stack is AI, swap SkillBeacon for ProofStack and prioritize Python/AI skills
+    if target_stack == "ai":
+        rewritten = adapt_resume_for_ai(rewritten, request)
+
+    # Enforce Experience order (AI: USF -> Cognizant; other new-template stacks: [GoSpace ->] Cognizant -> USF)
+    rewritten = enforce_reverse_chronological_experience(rewritten, target_stack)
 
     # Enforce canonical archetype section order (AI: Projects first; all other stacks: Experience first)
     rewritten = enforce_section_order_for_stack(rewritten, target_stack)

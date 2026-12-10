@@ -3,12 +3,13 @@ import logging
 import re
 import threading
 import time
+from pathlib import Path
 from typing import Any
 
 from ..core.config import get_settings
 from ..models.schemas import RewriteRequest, ScreenJobRequest
 from .job_queue import claim_next, requeue_interrupted, update_job
-from .pdf import compile_latex_to_docx
+from .pdf import compile_latex_to_pdf
 from .rewrite import clean_professional_title, get_archetype_latex, rewrite_resume
 from .screening_classifier import hard_disqualifier, screen_job_with_ai
 
@@ -85,13 +86,15 @@ def process_one_job(job: dict[str, Any]) -> None:
             raw_stack = (screen_res.primary_stack or "ai").lower().strip()
 
             # Check for ineligibility or disqualified stacks
-            if not screen_res.eligible or raw_stack in ("cpp", "hardware"):
+            if not screen_res.eligible or raw_stack in ("cpp", "hardware", "other"):
                 flag_reason = screen_res.flag_reason
                 if not flag_reason:
                     if raw_stack == "cpp":
                         flag_reason = "Exclusive C/C++"
                     elif raw_stack == "hardware":
                         flag_reason = "Hardware/FPGA"
+                    elif raw_stack == "other":
+                        flag_reason = "Unsupported Stack"
                     else:
                         flag_reason = "Disqualified"
 
@@ -117,7 +120,11 @@ def process_one_job(job: dict[str, Any]) -> None:
             screen_explanation=screen_explanation,
         )
 
-        base_latex = get_archetype_latex(target_stack)
+        base_resume_path = Path(__file__).resolve().parents[3] / "Tarun_Mannava_Resume.tex"
+        if base_resume_path.exists():
+            base_latex = base_resume_path.read_text(encoding="utf-8")
+        else:
+            base_latex = get_archetype_latex(target_stack)
         clean_title = clean_professional_title(title, target_stack)
         rewrite_req = RewriteRequest(
             job_description=jd_text,
@@ -131,35 +138,36 @@ def process_one_job(job: dict[str, Any]) -> None:
         )
         rewrite_res = rewrite_resume(rewrite_req)
 
-        # Step 3: Compile to DOCX. HiringCafe ids share long prefixes ("adhoc___..."),
+        # Step 3: Compile to PDF. HiringCafe ids share long prefixes ("adhoc___..."),
         # so hash the id to keep filenames unique per job.
         short_id = hashlib.sha1(job_id.encode("utf-8")).hexdigest()[:6]
         safe_company = re.sub(r"[^a-zA-Z0-9 ]", " ", company).strip()[:35] or "Company"
         role_for_filename = f"{title} {short_id}"
 
-        docx_info = compile_latex_to_docx(
+        pdf_info = compile_latex_to_pdf(
             latex_code=rewrite_res.rewritten_latex,
             candidate_name="Tarun Mannava",
             company_name=safe_company,
             role_name=role_for_filename,
+            use_date_folder=True,
         )
 
-        if hasattr(docx_info, "docx_download_url"):
-            docx_url = docx_info.docx_download_url
-        elif isinstance(docx_info, dict):
-            docx_url = docx_info.get("docx_download_url") or docx_info.get("file_url")
+        if hasattr(pdf_info, "pdf_download_url"):
+            pdf_url = pdf_info.pdf_download_url
+        elif isinstance(pdf_info, dict):
+            pdf_url = pdf_info.get("pdf_download_url") or pdf_info.get("file_url")
         else:
-            docx_url = None
-        if not docx_url:
-            errors = getattr(docx_info, "errors", None) or []
-            raise RuntimeError("DOCX generation failed" + (f": {'; '.join(errors)}" if errors else ""))
+            pdf_url = None
+        if not pdf_url:
+            errors = getattr(pdf_info, "errors", None) or []
+            raise RuntimeError("PDF generation failed" + (f": {'; '.join(errors)}" if errors else ""))
         score = rewrite_res.match_score
         target_status = "ready" if (score is not None and score >= 70.0) else "low_match"
         logger.info(
-            "Job %s complete! Status: %s with DOCX: %s (Score: %s)",
+            "Job %s complete! Status: %s with PDF: %s (Score: %s)",
             job_id,
             target_status,
-            docx_url,
+            pdf_url,
             score,
         )
 
@@ -167,7 +175,7 @@ def process_one_job(job: dict[str, Any]) -> None:
             job_id,
             status=target_status,
             match_score=score,
-            docx_url=docx_url,
+            docx_url=pdf_url,
             error=None,
             skip_screening=0,
         )

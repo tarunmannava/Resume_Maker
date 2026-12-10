@@ -85,7 +85,7 @@
   \textbf{Full Stack Software Engineer} \\[4pt]
   \small
   \resumeHeadingContact \\[4pt]
-  \textit{AI \& Software Engineer with 4+ years of experience building scalable backend services and production agentic AI systems across Node.js, Python, and AWS. Specializing in multi-agent orchestration (Claude Code, LangGraph, CrewAI, AWS Bedrock), Model Context Protocol (MCP) server development, and developer productivity tooling, with hands-on experience in custom agent harnesses, enterprise API integrations, human-in-the-loop workflows, and LLM observability with LangSmith and CloudWatch.}
+  \textit{AI \& Software Engineer with 4+ years of professional experience building scalable backend services and production agentic AI systems across Node.js, Python, and AWS. Specializing in multi-agent orchestration (Claude Code, LangGraph, CrewAI, AWS Bedrock), Model Context Protocol (MCP) server development, and developer productivity tooling, with hands-on experience in custom agent harnesses, enterprise API integrations, human-in-the-loop workflows, and LLM observability with LangSmith and CloudWatch.}
 \end{center}
 
 \vspace{-10pt}
@@ -95,11 +95,11 @@
   \small{\item{
     \textbf{Languages:} TypeScript, JavaScript (Node.js), Python, SQL, Java \\[1pt]
     \textbf{Backend \& Tooling:} Node.js, Express.js, NestJS, FastAPI, REST APIs, WebSockets, Microservices, Event-Driven Architecture, CLI Tooling, Pydantic, Prisma ORM \\[1pt]
-    \textbf{Frontend:} React 18, Next.js, TypeScript, HTML5, CSS3 \\[1pt]
-    \textbf{GenAI \& Agents:} Claude Code, AWS Bedrock, CrewAI, LangGraph, LangChain, Model Context Protocol (MCP), Tool Calling, Agentic RAG, Human-in-the-Loop, Prompt Engineering \\[1pt]
+    \textbf{Frontend:} React 18, Angular, Next.js, TypeScript, HTML5, CSS3 \\[1pt]
+    \textbf{GenAI \& Agents:} Claude Code, AWS (ECS, CloudWatch) Bedrock, CrewAI, LangGraph, LangChain, Model Context Protocol (MCP), Tool Calling, Agentic RAG, Human-in-the-Loop, Prompt Engineering \\[1pt]
     \textbf{LLMOps:} LangSmith (Tracing, Evals, Datasets), RAGAS, LLM-as-Judge, Guardrails, Cost and Latency Tracking \\[1pt]
-    \textbf{Cloud \& Data:} AWS (Bedrock, Lambda, EC2, S3, RDS, Cognito, CloudWatch, API Gateway), GCP, Azure, Docker, Kubernetes, GitHub Actions, CI/CD, Redis, RabbitMQ, PostgreSQL (pgvector), Supabase, MongoDB, SQL Server, Linux \\[1pt]
-    \textbf{Testing \& Practices:} Jest, Supertest, pytest, JUnit 5, Mockito, OAuth2 (PKCE), JWT, RBAC, Agile/Scrum, Code Review, Git
+    \textbf{Cloud \& Data:} AWS (Bedrock, Lambda, EC2, S3, RDS, Cognito, CloudWatch, API Gateway), GCP, Azure, Docker, Kubernetes, Jenkins, GitHub Actions, CI/CD, Redis, RabbitMQ, PostgreSQL (pgvector), Supabase, MongoDB, SQL Server, Linux \\[1pt]
+    \textbf{Testing \& Practices:} Jest, Supertest, pytest, Postman, JUnit 5, Mockito, OAuth2 (PKCE), JWT, RBAC, Agile/Scrum, Code Review, Git
   }}
 \end{itemize}
 
@@ -107,25 +107,36 @@
 \resumeSubHeadingListStart
 
   \resumeSubheading
-    {University of South Florida}{Graduate Research Assistant, Software Engineer}{Jan 2025}{May 2026}
+    {GoSpace}{Software Engineer}{Sep 2026}{Present}
+  \resumeItemListStart
+    \resumeItem{Engineered an interactive spatial site-planning tool in React 19, TypeScript, and Zustand, enabling field electricians and project managers to overlay EV chargers, electrical panels, conduit runs, and ADA stalls directly onto aerial site imagery.}
+    \resumeItem{Developed RESTful backend microservices in Node.js and Express with TypeScript to digitize EV charger intake surveys across 7 compliance sections (breaker panel schedules, transformer kVA, conduit trenching, and utility demand).}
+    \resumeItem{Designed PostgreSQL relational schemas and JSONB columns using Prisma ORM to persist semi-structured checklist payloads and canvas coordinates, using composite indexing for sub-50ms query lookups.}
+    \resumeItem{Implemented an automated document pipeline using AWS S3 with presigned URLs to handle direct mobile uploads of high-resolution site photos and utility bills, containerizing services with Docker and generating permit-ready vector PDF exhibits.}
+  \resumeItemListEnd
+
+  \resumeSubheading
+    {University of South Florida}{Software Engineer}{Jan 2025}{Aug 2026}
   \resumeItemListStart
     \resumeItem{Built and maintained a production AI \& Health Literacy web platform for the USF SHIELD Lab: 13 interactive React/TypeScript modules on Node.js and TypeScript backend services with Express and Prisma ORM, serving 60+ biomedical students and faculty.}
     \resumeItem{Engineered a real-time dual-model LLM sandbox in Node.js integrating AWS Bedrock and Hugging Face APIs with WebSocket/Socket.io streaming, semantic evaluation rubrics, and Redis caching that keeps response latency under 2 seconds.}
     \resumeItem{Developed a RAG-based clinical nutrition chatbot for MyFoodRx with a multi-layer safety architecture: query classification, semantic filtering, cosine-similarity retrieval, and rate-limit-aware caching in front of the LLM provider.}
     \resumeItem{Implemented an in-browser prompt evaluation engine with Transformers.js (WASM/ONNX) that computes cosine-similarity embedding scores locally for zero-latency, privacy-preserving feedback.}
-    \resumeItem{Built OAuth2 (PKCE) authentication, AWS S3/EC2 asset and CloudWatch telemetry pipelines, and Supabase PostgreSQL schemas with server-side RPCs for deterministic chat logging and quiz scoring.}
-    \resumeItem{Wrote Jest and Supertest suites for API endpoints and data-access paths, and built CLI developer harnesses and GitHub Actions workflows that shortened module testing and deployment for the research team.}
+    \resumeItem{Wrote Jest and Supertest suites for API endpoints and data-access paths, and automated build, test, and containerized deployment with Docker and GitHub Actions CI/CD pipelines.}
   \resumeItemListEnd
 
   \resumeSubheading
     {Cognizant Technology Solutions}{Software Development Engineer}{Feb 2022}{Aug 2024}
   \resumeItemListStart
     \resumeItem{Developed Java 11 and Spring Boot microservices for policy onboarding and validation on a healthcare insurance platform, exposing REST APIs and persisting client metadata in MongoDB and relational records in SQL Server at 20K+ peak hourly requests.}
-    \resumeItem{Eliminated N+1 query patterns in policy audit and reporting endpoints by replacing per-row lookups with batched Spring Data JPA/Hibernate fetches and composite indexes across PostgreSQL and SQL Server, collapsing dozens of queries per request into single-digit round trips.}
+    \resumeItem{Eliminated N+1 query patterns in policy audit and reporting endpoints by replacing per-row lookups with batched Spring Data JPA/Hibernate fetches and composite indexes across PostgreSQL and SQL Server, collapsing dozens of queries per request into single-digit round trips and cutting query time by ~70\% (from ~1s to ~300ms).}
     \resumeItem{Implemented multi-tier Redis caching with deploy-time warm-up for policy reference data, moving the bulk of read traffic off SQL Server during peak onboarding windows.}
-    \resumeItem{Parallelized validation workflows with CompletableFuture and ExecutorService, replacing sequential downstream calls with concurrent execution so end-to-end validation time tracked the slowest validator instead of the sum.}
-    \resumeItem{Refactored duplicate business logic across 8+ microservices into shared Spring Boot service-layer components with centralized exception handling and request validation.}
-    \resumeItem{Secured REST endpoints with Spring Security OAuth2 and AWS Cognito, implementing JWT authentication and role-based access control on AWS infrastructure (EC2, S3, RDS).}
+    \resumeItem{Monitored microservice health and debugged production issues using AWS CloudWatch logs and metrics.}
+    \resumeItem{Supported DevOps practices by containerizing backend services with Docker and deploying them to AWS ECS, enabling consistent multi-region rollouts.}
+    \resumeItem{Extended the team's existing Jenkins CI/CD pipelines for build, test, and deployment of backend microservices.}
+    \resumeItem{Parallelized validation workflows with CompletableFuture and ExecutorService, replacing sequential downstream calls with concurrent execution so end-to-end validation time tracked the slowest validator instead of the sum, cutting latency by ~65\% (from ~2s to ~700ms).}
+    \resumeItem{Refactored duplicate business logic across 8+ microservices into shared Spring Boot service-layer components with centralized exception handling and Spring MVC request validation.}
+    \resumeItem{Secured REST endpoints with Spring Security OAuth2 and AWS Cognito, implementing JWT authentication and role-based access control for enterprise IAM.}
     \resumeItem{Developed JUnit 5 and Mockito test suites covering business-critical onboarding and validation workflows, raising backend coverage to 70\%.}
   \resumeItemListEnd
 
@@ -171,6 +182,8 @@
 \resumeSubHeadingListStart
   \resumeSubheading
     {University of South Florida, Tampa}{Master of Science, Computer Science}{Aug 2024}{May 2026}
+  \resumeSubheading
+    {V R Siddhartha Engineering College, Vijayawada}{Bachelor of Technology, Computer Science}{2018}{2022}
 \resumeSubHeadingListEnd
 
 \section{CERTIFICATIONS}

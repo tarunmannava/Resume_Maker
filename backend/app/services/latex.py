@@ -104,7 +104,9 @@ def latex_to_text(latex: str) -> str:
 
     # 5. Convert custom resume macros into readable structured text
     text = _replace_macro(text, "resumeSubheading", 4, lambda args: f"\n\n{args[0]} | {args[1]} | {args[2]} - {args[3]}\n")
+    text = _replace_macro(text, "resumeJobHeading", 3, lambda args: f"\n\n{args[0]} | {args[1]} | {args[2]}\n")
     text = _replace_macro(text, "resumeProject", 2, lambda args: f"\n\n{args[0]} ({args[1]})\n")
+    text = _replace_macro(text, "resumeProjectHeading", 2, lambda args: f"\n\n{args[0]}" + (f" ({args[1]})" if args[1].strip() else "") + "\n")
     text = _replace_macro(text, "resumeItem", 1, lambda args: f"\n* {args[0]}")
 
     # Convert sections \section{EXPERIENCE} -> \n\n=== EXPERIENCE ===\n

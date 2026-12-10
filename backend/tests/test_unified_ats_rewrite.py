@@ -137,8 +137,8 @@ def test_prompt_construction_injects_ats_gap_list_and_guardrails():
     )
 
     assert "IDENTIFIED ATS CRITERIA & KEYWORD GAPS TO RESOLVE: Kafka, Kubernetes" in prompt
-    assert "COGNIZANT EXPERIENCE (JAVA TARGET STACK)" in prompt
-    assert "USF & PROJECTS RULE (JAVA): Adapt USF Graduate Researcher to Java 17, Spring Boot" in prompt
+    assert "STACK ADAPTATION (JAVA)" in prompt
+    assert "USF (SHIELD Lab)" in prompt
     assert "San Francisco, CA" in prompt
 
 
@@ -149,14 +149,13 @@ def test_prompt_construction_injects_ats_gap_list_and_guardrails():
 def test_system_prompt_ats_screener_and_ground_truths():
     system_prompt = rewrite_service.build_system_prompt(align_titles=False)
 
-    assert "CANONICAL SKILLS TEMPLATES (JSON SCHEMAS BY STACK)" in system_prompt
-    assert "JAVA_STACK_SKILLS" in system_prompt
-    assert "DOTNET_STACK_SKILLS" in system_prompt
-    assert "PYTHON_STACK_SKILLS" in system_prompt
-    assert "NODE_STACK_SKILLS" in system_prompt
-    assert "AI_STACK_SKILLS" in system_prompt
-    assert "CLEAN BULLETS (ZERO INLINE BOLDING)" in system_prompt
-    assert "STACK-SPECIFIC EXPERIENCE & SKILLS RULES" in system_prompt
+    assert "WORDING & STACK ADAPTATION ONLY" in system_prompt
+    assert "JAVA:" in system_prompt
+    assert ".NET / C#:" in system_prompt
+    assert "PYTHON:" in system_prompt
+    assert "NODE.JS / FULLSTACK:" in system_prompt
+    assert "AI / ML:" in system_prompt
+    assert "STACK-SPECIFIC WORDING & SKILLS RULES" in system_prompt
 
 
 # ---------------------------------------------------------------------------
@@ -241,3 +240,68 @@ def test_end_to_end_rewrite_pipeline_mocked(mock_generate):
     assert "Austin, TX" in resp.rewritten_latex
     assert r"\textbf{" not in resp.rewritten_latex.split(r"\resumeItemListStart")[1].split(r"\resumeItemListEnd")[0]
     assert len(resp.changes_made) >= 2
+
+
+def test_build_user_prompt_includes_min_qual_checklist_and_anti_slop():
+    req = RewriteRequest(
+        job_description="Minimum Qualifications\n- Git, debugging, automated testing, code reviews",
+        resume_latex=SAMPLE_BASE_RESUME,
+        role_name="Associate Software Engineer",
+    )
+    prompt = rewrite_service.build_user_prompt(
+        request=req,
+        missing_terms=["debugging", "code review"],
+        unsupported_terms=[],
+        target_stack="node",
+        industry="Education",
+        min_qual_requirements=["Git, debugging, automated testing, code reviews"],
+    )
+    assert "MINIMUM QUALIFICATIONS TO COVER NATURALLY" in prompt
+    assert "debugging" in prompt
+    sys_prompt = rewrite_service.build_system_prompt(align_titles=False)
+    assert "ANTI-SLOP" in sys_prompt
+    assert "STRICT 1-PAGE FIT" in sys_prompt
+
+
+def test_adapt_resume_for_node_preserves_tailored_gospace_with_typescript():
+    tailored = r"""\documentclass{article}
+\newcommand{\resumeJobHeading}[3]{\item \textbf{#1} | #2 | #3}
+\begin{document}
+\section{Experience}
+\resumeSubHeadingListStart
+  \resumeJobHeading{GoSpace}{Software Engineer}{Sep 2026 -- Present}
+  \resumeItemListStart
+    \resumeItem{Built React 19 and TypeScript UI with HTML and CSS, debugging spatial canvas issues and shipping via Git code reviews.}
+  \resumeItemListEnd
+\resumeSubHeadingListEnd
+\section{Technical Skills}
+\begin{itemize}\item \textbf{Frameworks}{: React, FastAPI}\end{itemize}
+\end{document}"""
+    req = RewriteRequest(job_description="TypeScript React Node.js", resume_latex=tailored)
+    adapted = rewrite_service.adapt_resume_for_node(tailored, req)
+    assert "debugging spatial canvas issues" in adapted
+    assert "Node.js" in adapted
+
+
+def test_reverse_chronological_when_gospace_present():
+    sample = r"""\documentclass{article}
+\newcommand{\resumeJobHeading}[3]{\item \textbf{#1} | #2 | #3}
+\begin{document}
+\section{Experience}
+\resumeSubHeadingListStart
+  \resumeJobHeading{GoSpace}{Software Engineer}{Sep 2026 -- Present}
+  \resumeItemListStart\resumeItem{Built Node.js APIs.}\resumeItemListEnd
+  \resumeJobHeading{Cognizant Technology Solutions}{Software Development Engineer}{Feb 2022 -- Aug 2024}
+  \resumeItemListStart\resumeItem{Built Java APIs.}\resumeItemListEnd
+  \resumeJobHeading{University of South Florida (SHIELD Lab)}{Graduate Research Assistant}{Jan 2025 -- May 2026}
+  \resumeItemListStart\resumeItem{Built React modules.}\resumeItemListEnd
+\resumeSubHeadingListEnd
+\end{document}"""
+    ordered = rewrite_service.enforce_reverse_chronological_experience(sample, target_stack="node")
+    gs_idx = ordered.find("GoSpace")
+    usf_idx = ordered.find("University of South Florida")
+    cog_idx = ordered.find("Cognizant Technology Solutions")
+    assert -1 not in (gs_idx, usf_idx, cog_idx)
+    assert gs_idx < usf_idx < cog_idx
+
+

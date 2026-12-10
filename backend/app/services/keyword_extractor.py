@@ -89,6 +89,18 @@ KEYWORD_CATALOG: dict[str, tuple[str, float]] = {
     "databricks": ("data", 5),
     "etl": ("data", 4),
     "data warehousing": ("data", 4),
+    "jest": ("practice", 3),
+    "mockito": ("practice", 3),
+    "vitest": ("practice", 3),
+    "cypress": ("practice", 3),
+    "supertest": ("practice", 3),
+    "prisma": ("database", 3),
+    "hibernate": ("backend", 3),
+    "jpa": ("backend", 3),
+    "dynamodb": ("database", 3),
+    "zustand": ("frontend", 2),
+    "html5": ("frontend", 2),
+    "css3": ("frontend", 2),
     # Databases
     "postgresql": ("database", 4),
     "mysql": ("database", 4),
@@ -99,6 +111,9 @@ KEYWORD_CATALOG: dict[str, tuple[str, float]] = {
     "stored procedures": ("database", 3),
     "nosql": ("database", 4),
     "supabase": ("database", 3),
+    "relational database": ("database", 4),
+    "relational data model": ("database", 4),
+    "data access": ("database", 3),
     # Reporting & BI
     "power bi": ("data", 4),
     "tableau": ("data", 4),
@@ -138,6 +153,7 @@ KEYWORD_CATALOG: dict[str, tuple[str, float]] = {
     "scalability": ("concept", 3),
     "authentication": ("concept", 3),
     "authorization": ("concept", 3),
+    "data validation": ("backend", 4),
     "oauth2": ("concept", 3),
     "jwt": ("concept", 3),
     "orm": ("concept", 3),
@@ -146,6 +162,10 @@ KEYWORD_CATALOG: dict[str, tuple[str, float]] = {
     "scrum": ("practice", 2),
     "testing": ("practice", 3),
     "unit testing": ("practice", 3),
+    "integration testing": ("practice", 3),
+    "automated testing": ("practice", 4),
+    "debugging": ("practice", 4),
+    "code review": ("practice", 3),
     "pytest": ("practice", 3),
     "junit": ("practice", 3),
     "open source": ("practice", 3),
@@ -229,6 +249,15 @@ def normalize(text: str) -> str:
     text = text.replace("visual studio code", "vs code")
     text = text.replace("data pipelines", "data pipeline")
     text = text.replace("backends", "backend")
+    text = text.replace("code reviews", "code review")
+    text = text.replace("relational data models", "relational data model")
+    text = text.replace("relational databases", "relational database")
+    text = text.replace("automated tests", "automated testing")
+    text = text.replace("integration tests", "integration testing")
+    text = text.replace("unit tests", "unit testing")
+    text = text.replace("html5", "html")
+    text = text.replace("css3", "css")
+    text = re.sub(r"\bdebug(?:ging|ged|s)?\b", "debugging", text)
     text = re.sub(r"\s+", " ", text)
     return text.strip()
 
@@ -353,6 +382,20 @@ def extract_keywords(
     seen_terms: set[str] = set()
 
     for term, count in counts.items():
+        if term == "c" and re.search(
+            r"\b(?:series|track|option|type|class|level|schedule|vitamin|part|section)\s+c\b",
+            normalized,
+        ):
+            # Recount excluding non-programming phrases like "Series C"
+            cleaned_c_text = re.sub(
+                r"\b(?:series|track|option|type|class|level|schedule|vitamin|part|section)\s+c\b",
+                "",
+                normalized,
+            )
+            c_matches = keyword_pattern("c").findall(cleaned_c_text)
+            if not c_matches:
+                continue
+            count = len(c_matches)
         category, base_weight = KEYWORD_CATALOG[term]
         required = False
         preferred = False
@@ -396,3 +439,98 @@ def extract_keywords(
 def seniority_signals(text: str) -> list[str]:
     lowered = normalize(text)
     return [term for term in SENIORITY_TERMS if term in lowered]
+
+
+_MIN_QUAL_START_RE = re.compile(
+    r"^\s*(?:"
+    r"(?:minimum|basic|required|preferred)?\s*(?:qualifications?|requirements?|skills(?:\s*(?:&|and)\s*experience)?)|"
+    r"you\s+should\s+have|"
+    r"what\s+you(?:'ll|\s+will)?\s+(?:need|bring)|"
+    r"skills\s+you(?:'ll|\s+will)?\s+need|"
+    r"desir(?:able|ed)\s+skills(?:,\s*knowledge,\s*and\s*experience)?|"
+    r"who\s+you\s+are|"
+    r"you\s+might\s+be\s+a\s+good\s+fit\s+if"
+    r")\b",
+    re.IGNORECASE,
+)
+_QUAL_STOP_RE = re.compile(
+    r"^\s*(?:preferred\s+qualifications?|nice[\s-]+to[\s-]+haves?|bonus(?:\s+points)?|"
+    r"compensation|benefits|eeo\b|equal\s+opportunity|about\s+(?:us|the\s+company)|"
+    r"who\s+we\s+are|what\s+we\s+offer|application\s+limit|your\s+own\s+unique\s+talents)\b",
+    re.IGNORECASE,
+)
+_HR_NOISE_RE = re.compile(
+    r"\b(?:years?\s+or\s+less|years?\s+of\s+(?:relevant\s+)?(?:work\s+)?experience|"
+    r"bachelor|master|degree|travel\s+occasionally|on[\s-]*call\s+policies|"
+    r"work\s+authorization|sponsorship|clearance|salary|compensation|equal\s+opportunity)\b",
+    re.IGNORECASE,
+)
+
+
+def extract_qualification_requirements(
+    job_description: str, resume_text: str = ""
+) -> list[str]:
+    """Extract technical requirement lines from Minimum/Required Qualifications sections.
+
+    Skips non-technical HR clauses (YOE caps, degrees, travel, on-call, sponsorship)
+    and returns concise lines containing technical skills or fundamentals missing or
+    under-evidenced in ``resume_text``.
+    """
+    if not job_description:
+        return []
+
+    lines = [ln.strip() for ln in job_description.splitlines() if ln.strip()]
+    in_min_section = False
+    captured: list[str] = []
+
+    for line in lines:
+        if _QUAL_STOP_RE.search(line):
+            in_min_section = False
+            continue
+        if _MIN_QUAL_START_RE.search(line):
+            in_min_section = True
+            # If the heading itself has inline content after a colon, keep it
+            if ":" in line:
+                tail = line.split(":", 1)[1].strip()
+                if tail:
+                    line = tail
+                else:
+                    continue
+            else:
+                continue
+
+        if not in_min_section:
+            continue
+
+        cleaned = re.sub(r"^\s*(?:[\u2022\-\*]+\s*|\d+[\.\)]\s+)+", "", line).strip()
+        if not cleaned or len(cleaned) < 6:
+            continue
+        if _HR_NOISE_RE.search(cleaned):
+            continue
+
+        # Only keep lines that contain at least one catalog technical keyword or
+        # engineering term so vague fluff sentences don't bloat the prompt.
+        norm_line = normalize(cleaned)
+        has_tech_signal = any(
+            keyword_pattern(term).search(norm_line) is not None
+            for term in KEYWORD_CATALOG
+        )
+        if not has_tech_signal:
+            continue
+
+        if resume_text:
+            norm_resume = normalize(resume_text)
+            line_terms = [
+                term
+                for term in KEYWORD_CATALOG
+                if keyword_pattern(term).search(norm_line) is not None
+            ]
+            if line_terms and all(
+                keyword_pattern(t).search(norm_resume) is not None for t in line_terms
+            ):
+                continue
+
+        captured.append(cleaned)
+
+    return captured
+

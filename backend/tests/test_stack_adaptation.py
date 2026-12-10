@@ -75,6 +75,40 @@ def test_detect_target_stack_with_role_name():
     assert detect_target_stack(jd, role_name="Full Stack TypeScript Developer") == "node"
 
 
+def test_preserve_source_timing_metrics_restores_dropped_clauses():
+    from backend.app.services.rewrite import preserve_source_timing_metrics
+
+    original = r"""
+\resumeItem{Eliminated N+1 query patterns, collapsing dozens of queries per request into single-digit round trips and cutting query time by ~70\% (from ~1s to ~300ms).}
+\resumeItem{Parallelized validation so end-to-end validation time tracked the slowest validator instead of the sum, cutting latency by ~65\% (from ~2s to ~700ms).}
+"""
+    rewritten = r"""
+\resumeItem{Eliminated N+1 query patterns, collapsing dozens of queries per request into single-digit round trips.}
+\resumeItem{Parallelized validation with Task.WhenAll so end-to-end validation time tracked the slowest validator instead of the sum.}
+"""
+    restored = preserve_source_timing_metrics(original, rewritten)
+    assert "300ms" in restored
+    assert "700ms" in restored
+    assert "~70\\%" in restored or "~70%" in restored.replace("\\%", "%")
+    assert "~65\\%" in restored or "~65%" in restored.replace("\\%", "%")
+
+
+def test_jenkins_cicd_bullet_survives_cognizant_cleanup():
+    from backend.app.services.rewrite import clean_cognizant_guardrails
+
+    latex = r"""
+\resumeSubheading{Cognizant Technology Solutions}{Software Development Engineer}{Feb 2022}{Aug 2024}
+\resumeItem{Extended the team's existing Jenkins CI/CD pipelines for build, test, and deployment of backend microservices.}
+\resumeItem{Shipped Cognizant services with GitHub Actions and Cloudflare R2.}
+\resumeSubheading{University of South Florida}{Software Engineer}{Jan 2025}{May 2026}
+\resumeItem{Containerized application services with Docker and automated build, test, and deployment through GitHub Actions CI/CD pipelines.}
+"""
+    cleaned = clean_cognizant_guardrails(latex)
+    assert "Jenkins CI/CD pipelines" in cleaned
+    assert "Shipped Cognizant services" not in cleaned
+    assert "GitHub Actions CI/CD pipelines" in cleaned
+
+
 def test_adapt_resume_for_dotnet_purges_java():
     from backend.app.models.schemas import RewriteRequest
     from backend.app.services.rewrite import adapt_resume_for_dotnet
@@ -149,5 +183,22 @@ def test_usf_adapts_to_dotnet_and_java():
     )
     java_res = adapt_resume_for_java(base_resume, java_req)
     assert "Spring Boot" in java_res or "Java 17" in java_res
+
+
+def test_required_csharp_dotnet_beats_nice_to_have_java():
+    jd_disney = """
+    Required Education, Experience/Skills/Training:
+    - 3+ years of work experience in a software engineering role.
+    - Robust programming skills and strong experience in C#.NET
+    - Strong understanding of SQL and stored procedures.
+
+    Nice-To-Haves:
+    - Experience with the following technologies is a plus: Java, Spring, Kafka, PostgreSQL.
+    """
+    assert detect_target_stack(jd_disney, use_ai=False) == "dotnet"
+
+    jd_dot_net_space = "Looking for a software engineer to build C# dot net applications with SQL Server."
+    assert detect_target_stack(jd_dot_net_space, use_ai=False) == "dotnet"
+
 
 

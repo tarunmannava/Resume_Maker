@@ -68,7 +68,7 @@ def test_dotnet_stack_end_to_end(base_latex, monkeypatch, tmp_path):
     # 5. Verify Skills section contains .NET & MongoDB
     assert "SQL Server" in latex
     assert "MongoDB" in latex
-    assert "Claude Code" in latex or "Cursor" in latex
+    assert "xUnit" in latex or "Moq" in latex
 
     # 6. Verify original projects preserved
     assert "SkillBeacon" in latex
@@ -110,11 +110,12 @@ def test_java_stack_end_to_end(base_latex, monkeypatch, tmp_path):
     res = rewrite_resume(req)
     latex = res.rewritten_latex
 
-    # 1. Verify USF appears before Cognizant for all roles (reverse-chronological)
-    cog_idx = latex.find("Cognizant Technology Solutions")
-    usf_idx = latex.find("University of South Florida")
+    # 1. Verify Cognizant appears before USF (USF last in Experience)
+    exp_section = latex.split(r"\section{Experience}")[1].split(r"\section{Projects}")[0]
+    cog_idx = exp_section.find("Cognizant Technology Solutions")
+    usf_idx = exp_section.find("University of South Florida")
     assert cog_idx != -1 and usf_idx != -1
-    assert usf_idx < cog_idx
+    assert cog_idx < usf_idx
 
     # 2. Verify Cognizant preserved as Java / Spring Boot
     assert "Spring Boot" in latex
@@ -124,10 +125,10 @@ def test_java_stack_end_to_end(base_latex, monkeypatch, tmp_path):
     # 3. Verify USF adapted to Java 17 / Spring Boot
     assert "Java 17" in latex or "Spring Boot" in latex
 
-    # 4. Verify Skills section contains Java, MongoDB, JUnit 5, AI Tools
+    # 4. Verify Skills section contains Java, MongoDB, JUnit 5
     assert "Spring Security" in latex or "Spring Data JPA" in latex
     assert "MongoDB" in latex
-    assert "Claude Code" in latex or "Cursor" in latex
+    assert "JUnit 5" in latex or "Mockito" in latex
 
     # 5. Verify projects preserved in-place
     assert "SkillBeacon" in latex
@@ -269,8 +270,8 @@ def test_ai_stack_end_to_end(base_latex, monkeypatch, tmp_path):
     assert "AutoDocs" in latex
     assert "MCP" in latex or "Multi-Agent" in latex
 
-    # 3. Verify SkillBeacon features semantic skills & confidence scoring
-    assert "SkillBeacon" in latex
+    # 3. Verify ProofStack features corrective RAG & pgvector
+    assert "ProofStack" in latex
 
     # 4. Verify Cognizant retained for backend scale
     assert "Cognizant Technology Solutions" in latex

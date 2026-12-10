@@ -90,6 +90,108 @@ def run_command(
     )
 
 
+def _get_pdf_page_count(pdf_path: Path, compiler_output: str = "") -> int | None:
+    """Return page count from PyMuPDF or LaTeX compiler log output."""
+    if pdf_path.exists():
+        try:
+            import fitz
+
+            with fitz.open(pdf_path) as doc:
+                return doc.page_count
+        except Exception:
+            pass
+    match = re.search(r"Output written on .*?\((\d+)\s+pages?", compiler_output)
+    if match:
+        return int(match.group(1))
+    return None
+
+
+def _compact_latex_for_one_page(latex_code: str, level: int = 1) -> str:
+    """Apply safe page-geometry / font-size compaction without causing vertical overlap."""
+    updated = latex_code
+    if level >= 1:
+        updated = re.sub(
+            r"(\\addtolength\{\\topmargin\}\{)[^}]+\}",
+            r"\g<1>-.82in}",
+            updated,
+        )
+        updated = re.sub(
+            r"(\\addtolength\{\\textheight\}\{)[^}]+\}",
+            r"\g<1>1.65in}",
+            updated,
+        )
+        updated = re.sub(
+            r"(\\addtolength\{\\oddsidemargin\}\{)[^}]+\}",
+            r"\g<1>-0.58in}",
+            updated,
+        )
+        updated = re.sub(
+            r"(\\addtolength\{\\evensidemargin\}\{)[^}]+\}",
+            r"\g<1>-0.58in}",
+            updated,
+        )
+        updated = re.sub(
+            r"(\\addtolength\{\\textwidth\}\{)[^}]+\}",
+            r"\g<1>1.16in}",
+            updated,
+        )
+    if level >= 2:
+        updated = re.sub(
+            r"(\\documentclass\[[^\]]*\b)11pt(\b[^\]]*\])",
+            r"\g<1>10pt\2",
+            updated,
+            count=1,
+        )
+    return updated
+
+
+def _run_latex_compile(
+    tex_name: str,
+    cwd: Path,
+    timeout_seconds: int,
+) -> tuple[str | None, subprocess.CompletedProcess[str] | None]:
+    if compiler_available("latexmk") and compiler_available("perl"):
+        result = run_command(
+            [
+                "latexmk",
+                "-pdf",
+                "-interaction=nonstopmode",
+                "-halt-on-error",
+                "-file-line-error",
+                "-synctex=0",
+                tex_name,
+            ],
+            cwd=cwd,
+            timeout_seconds=timeout_seconds,
+        )
+        return "latexmk", result
+    if compiler_available("pdflatex"):
+        first = run_command(
+            [
+                "pdflatex",
+                "-interaction=nonstopmode",
+                "-halt-on-error",
+                "-file-line-error",
+                tex_name,
+            ],
+            cwd=cwd,
+            timeout_seconds=timeout_seconds,
+        )
+        second = run_command(
+            [
+                "pdflatex",
+                "-interaction=nonstopmode",
+                "-halt-on-error",
+                "-file-line-error",
+                tex_name,
+            ],
+            cwd=cwd,
+            timeout_seconds=timeout_seconds,
+        )
+        return "pdflatex", (second if first.returncode == 0 else first)
+    return None, None
+
+
 def compile_latex_to_pdf(
     latex_code: str,
     candidate_name: str,
@@ -97,13 +199,25 @@ def compile_latex_to_pdf(
     role_name: str,
     *,
     timeout_seconds: int = 90,
+    date_str: str | None = None,
+    use_date_folder: bool = False,
+    ensure_one_page: bool = True,
 ) -> CompileResponse:
     GENERATED_ROOT.mkdir(parents=True, exist_ok=True)
     filename_base = build_filename_base(candidate_name, company_name, role_name)
-    output_dir = GENERATED_ROOT / filename_base
-    if output_dir.exists():
-        shutil.rmtree(output_dir)
-    output_dir.mkdir(parents=True, exist_ok=True)
+    if use_date_folder or date_str is not None:
+        date_folder = sanitize_date_folder(date_str or datetime.now().strftime("%Y-%m-%d"))
+        url_folder = date_folder
+        output_dir = GENERATED_ROOT / date_folder
+        output_dir.mkdir(parents=True, exist_ok=True)
+        is_dated = True
+    else:
+        url_folder = filename_base
+        output_dir = GENERATED_ROOT / filename_base
+        if output_dir.exists():
+            shutil.rmtree(output_dir)
+        output_dir.mkdir(parents=True, exist_ok=True)
+        is_dated = False
 
     tex_path = output_dir / f"{filename_base}.tex"
     pdf_path = output_dir / f"{filename_base}.pdf"
@@ -115,47 +229,8 @@ def compile_latex_to_pdf(
     compiler: str | None = None
 
     try:
-        if compiler_available("latexmk") and compiler_available("perl"):
-            compiler = "latexmk"
-            result = run_command(
-                [
-                    "latexmk",
-                    "-pdf",
-                    "-interaction=nonstopmode",
-                    "-halt-on-error",
-                    "-file-line-error",
-                    "-synctex=0",
-                    tex_path.name,
-                ],
-                cwd=output_dir,
-                timeout_seconds=timeout_seconds,
-            )
-        elif compiler_available("pdflatex"):
-            compiler = "pdflatex"
-            first = run_command(
-                [
-                    "pdflatex",
-                    "-interaction=nonstopmode",
-                    "-halt-on-error",
-                    "-file-line-error",
-                    tex_path.name,
-                ],
-                cwd=output_dir,
-                timeout_seconds=timeout_seconds,
-            )
-            second = run_command(
-                [
-                    "pdflatex",
-                    "-interaction=nonstopmode",
-                    "-halt-on-error",
-                    "-file-line-error",
-                    tex_path.name,
-                ],
-                cwd=output_dir,
-                timeout_seconds=timeout_seconds,
-            )
-            result = second if first.returncode == 0 else first
-        else:
+        compiler, result = _run_latex_compile(tex_path.name, output_dir, timeout_seconds)
+        if result is None:
             return CompileResponse(
                 success=False,
                 filename_base=filename_base,
@@ -175,6 +250,32 @@ def compile_latex_to_pdf(
         )
 
     combined_output = (result.stdout or "") + "\n" + (result.stderr or "")
+    if ensure_one_page and result.returncode == 0 and pdf_path.exists():
+        pages = _get_pdf_page_count(pdf_path, combined_output)
+        if pages is not None and pages > 1:
+            for level in (1, 2):
+                compacted = _compact_latex_for_one_page(latex_code, level=level)
+                if compacted == latex_code:
+                    continue
+                tex_path.write_text(compacted, encoding="utf-8")
+                try:
+                    _, retry_res = _run_latex_compile(tex_path.name, output_dir, timeout_seconds)
+                except subprocess.TimeoutExpired:
+                    retry_res = None
+                if retry_res is not None and retry_res.returncode == 0 and pdf_path.exists():
+                    retry_out = (retry_res.stdout or "") + "\n" + (retry_res.stderr or "")
+                    retry_pages = _get_pdf_page_count(pdf_path, retry_out)
+                    result = retry_res
+                    combined_output = retry_out
+                    if retry_pages is not None and retry_pages <= 1:
+                        break
+                else:
+                    tex_path.write_text(latex_code, encoding="utf-8")
+                    _, result = _run_latex_compile(tex_path.name, output_dir, timeout_seconds)
+                    if result is not None:
+                        combined_output = (result.stdout or "") + "\n" + (result.stderr or "")
+                    break
+
     if result.returncode != 0:
         errors.append(
             combined_output[-4000:]
@@ -184,29 +285,24 @@ def compile_latex_to_pdf(
         warnings.append(
             "Compiler output contains warnings. Review the .log file if formatting looks wrong."
         )
-    docx_path = output_dir / f"{filename_base}.docx"
-    docx_success = False
-    try:
-        from .docx import convert_tex_to_docx
-        convert_tex_to_docx(tex_path, docx_path)
-        docx_success = docx_path.exists()
-    except Exception as e:
-        warnings.append(f"DOCX export failed: {e}")
+    if is_dated:
+        for ext in (".tex", ".aux", ".log", ".out", ".fls", ".fdb_latexmk"):
+            (output_dir / f"{filename_base}{ext}").unlink(missing_ok=True)
 
-    success = (result.returncode == 0 and pdf_path.exists()) or docx_success
+    success = result.returncode == 0 and pdf_path.exists()
     if not success and not errors:
         errors.append("LaTeX compiler completed, but the expected PDF was not created.")
 
     return CompileResponse(
         success=success,
         filename_base=filename_base,
-        tex_path=safe_relative(tex_path),
+        tex_path=safe_relative(tex_path) if tex_path.exists() else None,
         pdf_path=safe_relative(pdf_path) if pdf_path.exists() else None,
-        docx_path=safe_relative(docx_path) if docx_path.exists() else None,
-        docx_download_url=f"/api/files/{filename_base}/{filename_base}.docx" if docx_path.exists() else None,
+        docx_path=None,
+        docx_download_url=None,
         log_path=safe_relative(log_path) if log_path.exists() else None,
-        pdf_download_url=f"/api/files/{filename_base}/{filename_base}.pdf"
-        if (result.returncode == 0 and pdf_path.exists())
+        pdf_download_url=f"/api/files/{url_folder}/{filename_base}.pdf"
+        if success
         else None,
         compiler=compiler,
         errors=errors,

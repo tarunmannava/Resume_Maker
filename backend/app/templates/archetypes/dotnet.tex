@@ -85,7 +85,7 @@
   \textbf{.NET Software Engineer} \\[4pt]
   \small
   \resumeHeadingContact \\[4pt]
-  \textit{Full Stack Software Engineer with 3+ years of experience specializing in C\#, .NET 6/8 and ASP.NET Core, and distributed systems alongside modern React frontends. Experienced in enterprise Web APIs (Swagger/OpenAPI), Entity Framework Core and SQL Server optimization, Azure DevOps pipelines, Azure and AWS cloud services, structured logging and metrics, and building AI-in-the-loop solutions with custom AI skills and automated evaluation pipelines.}
+  \textit{Software Engineer with 4+ years of professional experience designing, developing, and supporting multi-tiered enterprise systems using C\#, .NET (ASP.NET Core / .NET Framework), XAML, and Angular. Proven expertise in Microsoft SQL Server, complex T-SQL development, SSIS data integration, and high-volume data processing. Skilled in Test-Driven Development (TDD), Azure DevOps YAML CI/CD pipelines, Service Fabric deployments, Elasticsearch telemetry, and root-cause troubleshooting in fast-paced Agile environments.}
 \end{center}
 
 \vspace{-10pt}
@@ -93,11 +93,11 @@
 \section{SKILLS}
 \begin{itemize}[leftmargin=0in, label={}, itemsep=0pt, parsep=0pt, topsep=0pt, partopsep=0pt]
   \small{\item{
-    \textbf{Languages \& Core:} C\#, .NET 6/8, ASP.NET Core, Entity Framework Core, LINQ, SQL, Python, TypeScript, JavaScript \\[1pt]
-    \textbf{Backend \& APIs:} RESTful APIs, Web API, Microservices, Swagger/OpenAPI, async/await, Task Parallel Library (TPL), FastAPI, RabbitMQ, Redis Caching, OAuth2, JWT \\[1pt]
-    \textbf{AI Developer Tools \& GenAI:} Claude Code, Cursor, GitHub Copilot, LLMs, RAG, LangGraph, LangChain, Multi-Agent Systems, Model Context Protocol (MCP), Prompt Engineering \\[1pt]
-    \textbf{Databases \& Cloud:} SQL Server (T-SQL, stored procedures), PostgreSQL, MongoDB, Azure (App Services, Blob Storage), AWS (EC2, S3, RDS, Cognito), GCP, Cloudflare R2, Docker, Linux, Azure DevOps, GitHub Actions, CI/CD \\[1pt]
-    \textbf{Testing, Frontend \& Practices:} xUnit, Moq, Pytest, Postman, React 18, HTML5, CSS3, SOLID, structured logging, Agile/Scrum, Code Review, System Design, Git
+    \textbf{Languages \& Frameworks:} C\#, .NET 6/8, .NET Framework, ASP.NET Core, XAML (WPF/Desktop GUI), Entity Framework Core, LINQ, T-SQL, Python, TypeScript, JavaScript \\[1pt]
+    \textbf{Backend \& Architecture:} Multi-Tiered Architecture, RESTful Web APIs, Microservices, Swagger/OpenAPI, async/await, Task Parallel Library (TPL), Service Fabric, RabbitMQ, Redis Caching, OAuth2, JWT \\[1pt]
+    \textbf{Databases \& Data Integration:} Microsoft SQL Server (T-SQL, Stored Procedures, Views, Query Optimization), SSIS, SSRS, PostgreSQL, MongoDB, High-Volume Data Processing \\[1pt]
+    \textbf{DevOps, Cloud \& Telemetry:} Azure DevOps (YAML Pipelines, CI/CD), Azure Service Fabric, Elasticsearch, Azure Monitor \& Application Insights, Git, Docker, AWS, Linux \\[1pt]
+    \textbf{Testing, Frontend \& Practices:} Test-Driven Development (TDD), xUnit, Moq, T-SQL Test Scripts, Angular, AngularJS, React 18, HTML5, CSS3, SOLID Principles, Agile/Scrum, Root Cause Analysis, SDLC
   }}
 \end{itemize}
 
@@ -105,27 +105,42 @@
 \resumeSubHeadingListStart
 
   \resumeSubheading
-    {University of South Florida}{Graduate Research Assistant, Software Engineer}{Jan 2025}{May 2026}
+    {GoSpace}{Software Engineer}{Sep 2026}{Present}
+  \resumeItemListStart
+    \resumeItem{Engineered an interactive multi-tiered spatial site-planning application using React 19, TypeScript, and Angular frontend components, enabling field electricians and engineers to map electrical panels, conduit runs, and infrastructure onto aerial site imagery.}
+    \resumeItem{Developed RESTful Web APIs using C\# and ASP.NET Core (.NET 8) to ingest and process field electrical data and surveys across 7 compliance sections (breaker panel schedules, transformer kVA, conduit trenching, and utility demand).}
+    \resumeItem{Designed relational schemas and JSONB structures with Entity Framework Core and LINQ to persist equipment configuration payloads and canvas coordinates, using composite indexing for sub-50ms query lookups.}
+    \resumeItem{Implemented an automated document and reporting pipeline using AWS S3 with presigned URLs, containerizing services with Docker and generating permit-ready vector PDF exhibits while managing operational issue tracking.}
+  \resumeItemListEnd
+
+  \resumeSubheading
+    {University of South Florida}{Software Engineer}{Jan 2025}{May 2026}
   \resumeItemListStart
     \resumeItem{Prototyped a Behavioral Health Workflow Platform supporting session tracking, therapist workflows, and clinic resource utilization for behavioral health services.}
     \resumeItem{Engineered C\# and .NET 8 microservices to model therapist productivity, billable vs. non-billable hours, session activity, and physical room utilization across daily, weekly, and monthly reporting periods, exposing Swagger/OpenAPI-documented APIs.}
     \resumeItem{Built PostgreSQL data pipelines using Entity Framework Core and LINQ to organize session and operational data for utilization and financial analysis.}
-    \resumeItem{Implemented AWS Cognito and PostgreSQL synchronization for role-based access, therapist accounts, and administrator profiles within the prototype.}
+    \resumeItem{Implemented AWS Cognito and PostgreSQL synchronization for role-based access across 7 user roles (patient, BCBA, BA, org owner, scheduler, admin, system admin) within the prototype.}
     \resumeItem{Designed session lifecycle workflows with state transitions, automated status restoration, granular session activity auditing, and Excel data exports using ClosedXML.}
     \resumeItem{Built React 18 and TypeScript dashboards with utilization metrics, Recharts trend visualizations, and custom date-range reporting.}
-    \resumeItem{Developed xUnit and Moq test suites to validate backend workflows, data processing, and session state transitions.}
+    \resumeItem{Practiced Test-Driven Development (TDD) using xUnit and Moq test suites to validate backend workflows, data processing, and session state transitions.}
+    \resumeItem{Containerized application services with Docker and automated build, test, and deployment through GitHub Actions CI/CD pipelines.}
   \resumeItemListEnd
 
   \resumeSubheading
     {Cognizant Technology Solutions}{Software Development Engineer}{Feb 2022}{Aug 2024}
   \resumeItemListStart
-    \resumeItem{Developed C\# and ASP.NET Core (.NET 6/8) microservices for policy onboarding and validation on a healthcare insurance platform, exposing Swagger/OpenAPI-documented REST APIs and persisting client metadata in MongoDB and relational records in SQL Server at 20K+ peak hourly requests.}
-    \resumeItem{Eliminated N+1 query patterns in policy audit and reporting endpoints by replacing per-row lookups with batched LINQ queries, Entity Framework Core eager loading, composite indexes, and SQL Server stored procedures, collapsing dozens of queries per request into single-digit round trips.}
+    \resumeItem{Developed and maintained multi-tiered backend services and RESTful Web APIs using C\#, .NET Framework, and ASP.NET Core (.NET 6/8) alongside XAML-based graphical user interfaces (GUI), exposing Swagger/OpenAPI endpoints handling 20K+ peak hourly requests.}
+    \resumeItem{Engineered complex stored procedures, views, and indexed queries in Microsoft SQL Server, writing T-SQL test scripts to validate stored procedure functionality and data accuracy prior to review; eliminated N+1 query patterns and cut query time by ~70\% (from ~1s to ~300ms).}
+    \resumeItem{Utilized SQL Server Integration Services (SSIS) to integrate high-volume transactional data from disparate enterprise sources, and configured SSRS to generate automated operational and regulatory compliance reports.}
+    \resumeItem{Deployed distributed microservices using Azure Service Fabric, configuring service replicas and clustering, while utilizing Elasticsearch, Azure Monitor, and Application Insights for log analysis, root cause analysis (RCA), and production troubleshooting.}
+    \resumeItem{Automated build, test, and deployment workflows using YAML-based CI/CD pipelines in Azure DevOps alongside team Jenkins CI/CD pipelines, enforcing automated test execution and quality gates before deployment.}
+    \resumeItem{Built responsive user-facing components using Angular and JavaScript, integrating frontend views with backend REST APIs and enforcing end-to-end data validation.}
+    \resumeItem{Parallelized validation workflows with async/await and Task.WhenAll, replacing sequential downstream calls with concurrent execution so end-to-end validation time tracked the slowest validator instead of the sum, cutting latency by ~65\% (from ~2s to ~700ms).}
     \resumeItem{Implemented multi-tier Redis distributed caching with IDistributedCache and deploy-time warm-up for policy reference data, moving the bulk of repeated read traffic off SQL Server during peak onboarding windows.}
-    \resumeItem{Parallelized validation workflows with async/await and Task.WhenAll, replacing sequential downstream calls with concurrent execution so end-to-end validation time tracked the slowest validator instead of the sum.}
-    \resumeItem{Refactored duplicate business logic across 8+ microservices into shared ASP.NET Core service-layer components following SOLID principles, with centralized exception-handling middleware and request validation.}
-    \resumeItem{Secured REST endpoints with ASP.NET Core authentication, OAuth2, and JWT integrated with AWS Cognito, implementing role-based authorization policies.}
-    \resumeItem{Raised backend coverage to 70\% with xUnit and Moq on onboarding and validation workflows. Added structured logging and application metrics, and released the services through Azure DevOps build and release pipelines.}
+    \resumeItem{Refactored duplicate business logic across 8+ microservices into reusable C\# modular libraries and middleware following SOLID principles, with centralized exception-handling middleware and request validation.}
+    \resumeItem{Secured REST endpoints with ASP.NET Core authentication, OAuth2, and JWT integrated with Azure AD (Microsoft Entra ID), implementing role-based authorization policies.}
+    \resumeItem{Championed Test-Driven Development (TDD) using xUnit and Moq on onboarding and validation workflows, establishing 70\%+ automated backend coverage and reducing production defects.}
+    \resumeItem{Collaborated in an Agile/Scrum environment with multinational team members using Git for multi-branch version control and pull request reviews; authored technical documentation for service transition to operations.}
   \resumeItemListEnd
 
 \resumeSubHeadingListEnd
@@ -157,6 +172,8 @@
 \resumeSubHeadingListStart
   \resumeSubheading
     {University of South Florida, Tampa}{Master of Science, Computer Science}{Aug 2024}{May 2026}
+  \resumeSubheading
+    {V R Siddhartha Engineering College, Vijayawada, India}{Bachelor of Technology, Computer Science}{Aug 2018}{May 2022}
 \resumeSubHeadingListEnd
 
 \section{CERTIFICATIONS}

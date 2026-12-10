@@ -127,12 +127,12 @@ def test_worker_eligible_job_flow(temp_db, monkeypatch):
     ))
     monkeypatch.setattr("backend.app.services.job_worker.rewrite_resume", mock_rewrite)
 
-    # Mock compile_latex_to_docx
-    mock_docx = MagicMock(return_value={
+    # Mock compile_latex_to_pdf
+    mock_pdf = MagicMock(return_value={
         "status": "success",
-        "docx_download_url": "/api/files/generated/Tarun_Mannava_Tech_Inc_Python_Dev.docx",
+        "pdf_download_url": "/api/files/generated/Tarun_Mannava_Tech_Inc_Python_Dev.pdf",
     })
-    monkeypatch.setattr("backend.app.services.job_worker.compile_latex_to_docx", mock_docx)
+    monkeypatch.setattr("backend.app.services.job_worker.compile_latex_to_pdf", mock_pdf)
 
     process_one_job(job)
 
@@ -140,7 +140,7 @@ def test_worker_eligible_job_flow(temp_db, monkeypatch):
     assert updated is not None
     assert updated["status"] == "ready"
     assert updated["match_score"] == 92.5
-    assert updated["docx_url"] == "/api/files/generated/Tarun_Mannava_Tech_Inc_Python_Dev.docx"
+    assert updated["docx_url"] == "/api/files/generated/Tarun_Mannava_Tech_Inc_Python_Dev.pdf"
     assert updated["primary_stack"] == "python"
 
 
@@ -207,8 +207,8 @@ def test_force_retry_of_flagged_job_skips_screening(temp_db, monkeypatch):
     monkeypatch.setattr("backend.app.services.job_worker.screen_job_with_ai", mock_screen)
     monkeypatch.setattr("backend.app.services.job_worker.rewrite_resume", MagicMock(return_value=_mock_rewrite_response()))
     monkeypatch.setattr(
-        "backend.app.services.job_worker.compile_latex_to_docx",
-        MagicMock(return_value={"docx_download_url": "/api/files/x/y.docx"}),
+        "backend.app.services.job_worker.compile_latex_to_pdf",
+        MagicMock(return_value={"pdf_download_url": "/api/files/x/y.pdf"}),
     )
 
     process_one_job(job)
@@ -229,13 +229,13 @@ def test_docx_filenames_are_unique_for_shared_id_prefixes(temp_db, monkeypatch):
         MagicMock(return_value=ScreenJobResponse(eligible=True, flag_reason=None, primary_stack="python", confidence=0.9, explanation="fit")),
     )
     monkeypatch.setattr("backend.app.services.job_worker.rewrite_resume", MagicMock(return_value=_mock_rewrite_response()))
-    mock_docx = MagicMock(return_value={"docx_download_url": "/api/files/x/y.docx"})
-    monkeypatch.setattr("backend.app.services.job_worker.compile_latex_to_docx", mock_docx)
+    mock_pdf = MagicMock(return_value={"pdf_download_url": "/api/files/x/y.pdf"})
+    monkeypatch.setattr("backend.app.services.job_worker.compile_latex_to_pdf", mock_pdf)
 
     process_one_job(claim_next(db_path=temp_db))
     process_one_job(claim_next(db_path=temp_db))
 
-    role_names = [c.kwargs["role_name"] for c in mock_docx.call_args_list]
+    role_names = [c.kwargs["role_name"] for c in mock_pdf.call_args_list]
     assert len(set(role_names)) == 2
 
 
@@ -247,15 +247,15 @@ def test_missing_docx_marks_job_failed(temp_db, monkeypatch):
     )
     monkeypatch.setattr("backend.app.services.job_worker.rewrite_resume", MagicMock(return_value=_mock_rewrite_response()))
     monkeypatch.setattr(
-        "backend.app.services.job_worker.compile_latex_to_docx",
-        MagicMock(return_value={"docx_download_url": None}),
+        "backend.app.services.job_worker.compile_latex_to_pdf",
+        MagicMock(return_value={"pdf_download_url": None}),
     )
 
     process_one_job(claim_next(db_path=temp_db))
 
     updated = get_job("no-docx", db_path=temp_db)
     assert updated["status"] == "failed"
-    assert "DOCX generation failed" in updated["error"]
+    assert "PDF generation failed" in updated["error"]
 
 
 def test_list_jobs_accepts_multiple_statuses(temp_db):
@@ -512,11 +512,11 @@ def test_worker_low_match_job_flow(temp_db, monkeypatch):
     ))
     monkeypatch.setattr("backend.app.services.job_worker.rewrite_resume", mock_rewrite)
 
-    mock_docx = MagicMock(return_value={
+    mock_pdf = MagicMock(return_value={
         "status": "success",
-        "docx_download_url": "/api/files/generated/Tarun_Mannava_Cloud_Co_DevOps.docx",
+        "pdf_download_url": "/api/files/generated/Tarun_Mannava_Cloud_Co_DevOps.pdf",
     })
-    monkeypatch.setattr("backend.app.services.job_worker.compile_latex_to_docx", mock_docx)
+    monkeypatch.setattr("backend.app.services.job_worker.compile_latex_to_pdf", mock_pdf)
 
     process_one_job(job)
 
@@ -524,7 +524,7 @@ def test_worker_low_match_job_flow(temp_db, monkeypatch):
     assert updated is not None
     assert updated["status"] == "low_match"
     assert updated["match_score"] == 58.0
-    assert updated["docx_url"] == "/api/files/generated/Tarun_Mannava_Cloud_Co_DevOps.docx"
+    assert updated["docx_url"] == "/api/files/generated/Tarun_Mannava_Cloud_Co_DevOps.pdf"
 
     # Verify stats includes low_match
     s = stats(db_path=temp_db)
@@ -614,6 +614,151 @@ def test_screen_job_with_ai_injects_golden_guardrails(temp_db, monkeypatch):
     assert resp.eligible is False
     assert "HUMAN CORRECTIONS & GOLDEN GUARDRAILS" in captured_prompt.get("system", "")
     assert "Must hold active TS/SCI polygraph" in captured_prompt.get("system", "")
+
+
+def test_screen_job_with_ai_jev_java_decision(monkeypatch):
+    from backend.app.services.screening_classifier import screen_job_with_ai
+    from backend.app.models.schemas import ScreenJobRequest
+
+    mock_resp = MagicMock()
+    mock_resp.status_code = 200
+    mock_resp.json.return_value = {
+        "answers": {
+            "is_eligible": {"noul": 0.95, "confidence": 0.92},
+            "primary_stack": {"choice": "java", "confidence": 0.98},
+            "disqualification_reason": {"choice": "none", "confidence": 0.95},
+        }
+    }
+    monkeypatch.setattr("backend.app.services.screening_classifier.requests.post", lambda *args, **kwargs: mock_resp)
+
+    req = ScreenJobRequest(
+        title="Enterprise Engineer",
+        company="Oracle",
+        job_description="Java, Spring Boot, microservices backend development.",
+    )
+    resp = screen_job_with_ai(req)
+    assert resp.eligible is True
+    assert resp.primary_stack == "java"
+    assert resp.flag_reason is None
+
+
+def test_screen_job_with_ai_jev_dotnet_decision(monkeypatch):
+    from backend.app.services.screening_classifier import screen_job_with_ai
+    from backend.app.models.schemas import ScreenJobRequest
+
+    mock_resp = MagicMock()
+    mock_resp.status_code = 200
+    mock_resp.json.return_value = {
+        "answers": {
+            "is_eligible": {"noul": 0.96, "confidence": 0.94},
+            "primary_stack": {"choice": "dotnet", "confidence": 0.99},
+            "disqualification_reason": {"choice": "none", "confidence": 0.96},
+        }
+    }
+    monkeypatch.setattr("backend.app.services.screening_classifier.requests.post", lambda *args, **kwargs: mock_resp)
+
+    req = ScreenJobRequest(
+        title=".NET Developer",
+        company="Microsoft",
+        job_description="C#, ASP.NET Core, EF Core, Azure SQL.",
+    )
+    resp = screen_job_with_ai(req)
+    assert resp.eligible is True
+    assert resp.primary_stack == "dotnet"
+    assert resp.flag_reason is None
+
+
+def test_screen_job_with_ai_jev_disqualified(monkeypatch):
+    from backend.app.services.screening_classifier import screen_job_with_ai
+    from backend.app.models.schemas import ScreenJobRequest
+
+    mock_resp = MagicMock()
+    mock_resp.status_code = 200
+    mock_resp.json.return_value = {
+        "answers": {
+            "is_eligible": {"noul": 0.05, "confidence": 0.98},
+            "primary_stack": {"choice": "other", "confidence": 0.90},
+            "disqualification_reason": {"choice": "security_clearance", "confidence": 0.99},
+        }
+    }
+    monkeypatch.setattr("backend.app.services.screening_classifier.requests.post", lambda *args, **kwargs: mock_resp)
+
+    req = ScreenJobRequest(
+        title="Defense Engineer",
+        company="Northrop",
+        job_description="Must hold active Top Secret SCI clearance.",
+    )
+    resp = screen_job_with_ai(req)
+    assert resp.eligible is False
+    assert resp.flag_reason == "Security Clearance"
+
+
+def test_screen_job_with_ai_jev_other_falls_back_to_spark(monkeypatch):
+    from backend.app.services.screening_classifier import screen_job_with_ai
+    from backend.app.models.schemas import ScreenJobRequest
+
+    mock_resp = MagicMock()
+    mock_resp.status_code = 200
+    mock_resp.json.return_value = {
+        "answers": {
+            "is_eligible": {"noul": 0.88, "confidence": 0.85},
+            "primary_stack": {"choice": "other", "confidence": 0.60},
+            "disqualification_reason": {"choice": "none", "confidence": 0.90},
+        }
+    }
+    monkeypatch.setattr("backend.app.services.screening_classifier.requests.post", lambda *args, **kwargs: mock_resp)
+
+    mock_resolve = MagicMock(return_value=("java", True, None, "Resolved polyglot to java per rule."))
+    monkeypatch.setattr("backend.app.services.screening_classifier._resolve_stack_with_spark", mock_resolve)
+
+    req = ScreenJobRequest(
+        title="Polyglot Software Engineer",
+        company="Stripe",
+        job_description="One or more of Java, Go, or TypeScript.",
+    )
+    resp = screen_job_with_ai(req)
+    assert resp.eligible is True
+    assert resp.primary_stack == "java"
+    mock_resolve.assert_called_once()
+
+
+def test_infer_primary_stack_and_jev_override_for_required_csharp_dotnet(monkeypatch):
+    from backend.app.services.screening_classifier import screen_job_with_ai
+    from backend.app.models.schemas import ScreenJobRequest
+
+    jd = (
+        "Required Education, Experience/Skills/Training:\n"
+        "- Robust programming skills and strong experience in C#.NET\n"
+        "- Experience building c# dot net applications with SQL Server\n\n"
+        "Nice-To-Haves:\n"
+        "- Experience with the following technologies is a plus: Java, Spring, Kafka.\n"
+    )
+    assert infer_primary_stack("Software Engineer II", jd) == "dotnet"
+
+    mock_resp = MagicMock()
+    mock_resp.status_code = 200
+    mock_resp.json.return_value = {
+        "answers": {
+            "is_eligible": {"noul": 0.92, "confidence": 0.90},
+            "primary_stack": {"choice": "java", "confidence": 0.70},
+            "disqualification_reason": {"choice": "none", "confidence": 0.95},
+        }
+    }
+    monkeypatch.setattr("backend.app.services.screening_classifier.requests.post", lambda *args, **kwargs: mock_resp)
+    monkeypatch.setattr(
+        "backend.app.services.screening_classifier.get_settings",
+        lambda: type("S", (), {"openai_api_key": "fake", "jev_decisions_url": "http://mock", "jev_model": "mock"})(),
+    )
+
+    req = ScreenJobRequest(
+        title="Software Engineer II",
+        company="Disney Entertainment",
+        job_description=jd,
+    )
+    resp = screen_job_with_ai(req)
+    assert resp.eligible is True
+    assert resp.primary_stack == "dotnet"
+
 
 
 

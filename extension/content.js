@@ -1,14 +1,15 @@
 /**
- * Content Script for HiringCafe Tab
- * Re-fetches the page internally to read fresh __NEXT_DATA__, queries known IDs,
- * paces description fetches with 2-4s jitter, and captures jobs to localhost:8000 via background relay.
+ * Content Script for HiringCafe Tab (Updated for Next.js App Router UI)
+ * Supports both Multi-Job Search/Listing views (including /classic) and Single Job views (/job/...).
+ * Extracts jobs from DOM cards and JSON-LD schema, checks known IDs with local Resume Maker backend,
+ * paces description fetches with human-like jitter, and saves jobs directly to localhost:8000.
  */
 
 function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-function getRandomDelay(minSec = 2.0, maxSec = 4.0) {
+function getRandomDelay(minSec = 1.5, maxSec = 3.0) {
   const ms = (minSec + Math.random() * (maxSec - minSec)) * 1000;
   return Math.round(ms);
 }
@@ -24,94 +25,274 @@ function updateProgress(text, details = null) {
   });
 }
 
-async function fetchPageNextData() {
-  const res = await fetch(window.location.href, {
-    headers: {
-      Accept: "text/html,application/xhtml+xml,application/xml",
-    },
-  });
-  if (!res.ok) {
-    throw new Error(`Failed to re-fetch page: HTTP ${res.status}`);
-  }
-  const html = await res.text();
-  const match = html.match(/<script id="__NEXT_DATA__"[^>]*>([\s\S]*?)<\/script>/i);
-  if (!match) {
-    throw new Error("Could not find __NEXT_DATA__ on HiringCafe page.");
-  }
-  return JSON.parse(match[1]);
+function htmlToCleanText(html) {
+  if (!html) return "";
+  const temp = document.createElement("div");
+  // Replace HTML breaks, paragraphs, list items with newlines before text extraction
+  const formattedHtml = html
+    .replace(/<br\s*[\/]?>/gi, "\n")
+    .replace(/<\/p>/gi, "\n\n")
+    .replace(/<li[^>]*>/gi, "• ")
+    .replace(/<\/li>/gi, "\n")
+    .replace(/<\/h[1-6]>/gi, "\n\n")
+    .replace(/<\/div>/gi, "\n");
+  temp.innerHTML = formattedHtml;
+  return (temp.textContent || temp.innerText || "")
+    .replace(/\r\n/g, "\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
 }
 
-async function fetchJobDescription(jobId) {
+function extractJobPostingFromDoc(doc, fallbackUrl = "") {
+  const scripts = Array.from(doc.querySelectorAll('script[type="application/ld+json"]'));
+  let posting = null;
+
+  for (const s of scripts) {
+    try {
+      const data = JSON.parse(s.textContent);
+      if (data["@type"] === "JobPosting") {
+        posting = data;
+        break;
+      }
+      if (Array.isArray(data)) {
+        const found = data.find((item) => item["@type"] === "JobPosting");
+        if (found) {
+          posting = found;
+          break;
+        }
+      }
+    } catch (_) {}
+  }
+
+  let title = posting?.title || "";
+  let company = posting?.hiringOrganization?.name || "";
+  let location = "";
+  if (posting?.jobLocation?.address) {
+    const addr = posting.jobLocation.address;
+    if (typeof addr === "string") {
+      location = addr;
+    } else {
+      const parts = [addr.addressLocality, addr.addressRegion, addr.addressCountry].filter(Boolean);
+      location = parts.join(", ");
+    }
+  }
+
+  let description = htmlToCleanText(posting?.description || "");
+
+  // DOM Fallback if JSON-LD missing or incomplete
+  if (!title) {
+    const h1 = doc.querySelector("h1");
+    if (h1) title = h1.innerText?.trim() || "";
+  }
+  if (!company) {
+    const orgElem = doc.querySelector('[data-testid="company-name"], .company-name, [class*="company"]');
+    if (orgElem) company = orgElem.innerText?.trim() || "";
+  }
+  if (!description) {
+    const descElem = doc.querySelector('[data-testid="job-description"], .job-description, article, main');
+    if (descElem) description = descElem.innerText?.trim() || "";
+  }
+
+  // Look for employer apply link (Greenhouse, Lever, Workday, employer ATS)
+  let applyUrl = fallbackUrl;
+  const applyLinks = Array.from(doc.querySelectorAll("a[href]")).filter((a) => {
+    const href = a.href || "";
+    const text = (a.innerText || "").toLowerCase();
+    return (
+      (text.includes("apply") || a.getAttribute("aria-label")?.toLowerCase().includes("apply")) &&
+      !href.includes("hiringcafe.com/api") &&
+      !href.startsWith("javascript:")
+    );
+  });
+  if (applyLinks.length > 0) {
+    const externalLink = applyLinks.find((a) => !a.href.includes("hiringcafe.com") && !a.href.includes("hiring.cafe"));
+    applyUrl = externalLink ? externalLink.href : applyLinks[0].href;
+  }
+
+  return {
+    title: title || "Software Engineer",
+    company: company || "Company",
+    location: location || "United States",
+    description_text: description,
+    apply_url: applyUrl || fallbackUrl,
+  };
+}
+
+async function fetchJobDetail(jobUrl) {
   for (let attempt = 1; attempt <= 2; attempt++) {
     try {
-      const res = await fetch(`https://hiringcafe.com/api/job-description?id=${encodeURIComponent(jobId)}`);
+      const res = await fetch(jobUrl, {
+        headers: {
+          Accept: "text/html,application/xhtml+xml,application/xml",
+        },
+      });
       if (res.status === 429) {
-        console.warn(`[Capture Queue] Rate limited on job ${jobId}. Backing off 12 seconds...`);
-        updateProgress(`Rate-limited by HiringCafe. Pausing 12s...`);
-        await sleep(12000);
+        console.warn(`[Capture Queue] Rate limited on ${jobUrl}. Backing off 10 seconds...`);
+        updateProgress(`Rate-limited by HiringCafe. Pausing 10s...`);
+        await sleep(10000);
         continue;
       }
       if (!res.ok) {
-        console.warn(`[Capture Queue] Job description API returned HTTP ${res.status} for ${jobId}`);
-        return "";
+        console.warn(`[Capture Queue] HTTP ${res.status} when fetching ${jobUrl}`);
+        return null;
       }
-      const data = await res.json();
-      return (
-        data.job?.job_information?.description ||
-        data.job_information?.description ||
-        data.description ||
-        ""
-      );
+      const html = await res.text();
+      const parser = new DOMParser();
+      const doc = parser.parseFromString(html, "text/html");
+      return extractJobPostingFromDoc(doc, jobUrl);
     } catch (err) {
-      console.warn(`[Capture Queue] Error fetching JD for ${jobId}:`, err);
-      if (attempt === 1) await sleep(3000);
+      console.warn(`[Capture Queue] Error fetching detail for ${jobUrl}:`, err);
+      if (attempt === 1) await sleep(2000);
     }
   }
-  return "";
+  return null;
+}
+
+function extractJobsFromListingPage() {
+  const allJobLinks = Array.from(document.querySelectorAll('a[href*="/job/"]'));
+  const jobsMap = new Map();
+
+  for (const a of allJobLinks) {
+    const href = a.getAttribute("href") || a.href || "";
+    const match = href.match(/\/job\/([^\/?#]+)/);
+    if (!match) continue;
+
+    const slug = match[1];
+    const id = slug.includes("-") ? slug.split("-").pop() : slug;
+    if (jobsMap.has(id)) continue;
+
+    const fullUrl = href.startsWith("http") ? href : `https://hiringcafe.com/job/${slug}`;
+
+    // Find the enclosing card container
+    const card =
+      a.closest('div[class*="border"], div[class*="card"], div[class*="rounded"], article') ||
+      a.parentElement;
+
+    let cardTitle = "";
+    let cardCompany = "";
+    let cardLocation = "";
+
+    if (card) {
+      const headings = card.querySelectorAll(
+        "h1, h2, h3, h4, [class*='title'], [class*='font-semibold'], [class*='font-bold']"
+      );
+      if (headings.length > 0) {
+        cardTitle = headings[0].innerText?.trim() || "";
+        if (headings.length > 1) {
+          cardCompany = headings[1].innerText?.trim() || "";
+        }
+      }
+    }
+
+    if (!cardTitle) {
+      cardTitle = a.innerText?.trim() || "Job Listing";
+    }
+
+    jobsMap.set(id, {
+      id,
+      title: cardTitle,
+      company: cardCompany || "Company",
+      location: cardLocation || "United States",
+      apply_url: fullUrl,
+      requirements_summary: "",
+      technical_tools: [],
+      yoe: null,
+      seniority: "",
+      description_text: "",
+    });
+  }
+
+  return Array.from(jobsMap.values());
 }
 
 async function executeHiringCafeCapture() {
   try {
-    updateProgress("Reading latest hits from HiringCafe page...");
-    const nextData = await fetchPageNextData();
-    const pageProps = nextData.props?.pageProps || {};
-    const ssrHits = pageProps.ssrHits || pageProps.initialSearchResults || pageProps.jobs || [];
+    // CASE 1: Currently on an individual job detail page
+    if (window.location.pathname.startsWith("/job/")) {
+      updateProgress("Extracting current job page...");
+      const match = window.location.pathname.match(/\/job\/([^\/?#]+)/);
+      const slug = match ? match[1] : "job";
+      const id = slug.includes("-") ? slug.split("-").pop() : slug;
 
-    if (!ssrHits.length) {
-      throw new Error("No jobs found on this page. Make sure you are on a search results page with active listings.");
+      const singleJob = extractJobPostingFromDoc(document, window.location.href);
+      singleJob.id = id;
+
+      updateProgress(`Checking if ${singleJob.title} is already queued...`);
+      const knownRes = await new Promise((resolve) => {
+        chrome.runtime.sendMessage(
+          {
+            type: "API_REQUEST",
+            endpoint: "/api/queue/known",
+            method: "POST",
+            body: { ids: [singleJob.id] },
+          },
+          resolve
+        );
+      });
+
+      if (!knownRes || !knownRes.success) {
+        throw new Error(knownRes?.error || "Could not reach Resume Maker queue API.");
+      }
+
+      const isKnown = (knownRes.data?.known_ids || []).includes(singleJob.id);
+      if (isKnown) {
+        const msg = `Job is already in queue: "${singleJob.title}" @ ${singleJob.company}`;
+        chrome.runtime.sendMessage({
+          type: "UPDATE_CAPTURE_STATE",
+          state: {
+            running: false,
+            statusText: msg,
+            progress: null,
+            error: null,
+            lastResult: { added: 0, duplicates: 1, total_submitted: 1 },
+          },
+        });
+        return { success: true, summary: { added: 0, duplicates: 1 } };
+      }
+
+      updateProgress(`Saving "${singleJob.title}" to Resume Maker queue...`);
+      const captureRes = await new Promise((resolve) => {
+        chrome.runtime.sendMessage(
+          {
+            type: "API_REQUEST",
+            endpoint: "/api/queue/capture",
+            method: "POST",
+            body: { jobs: [singleJob] },
+          },
+          resolve
+        );
+      });
+
+      if (!captureRes || !captureRes.success) {
+        throw new Error(captureRes?.error || "Failed to save job to queue API.");
+      }
+
+      const finalMsg = `Captured 1 job: "${singleJob.title}" @ ${singleJob.company}`;
+      chrome.runtime.sendMessage({
+        type: "UPDATE_CAPTURE_STATE",
+        state: {
+          running: false,
+          statusText: finalMsg,
+          progress: null,
+          error: null,
+          lastResult: { added: 1, duplicates: 0, total_submitted: 1 },
+        },
+      });
+      return { success: true, summary: { added: 1, duplicates: 0 } };
     }
 
-    console.log(`[Capture Queue] Found ${ssrHits.length} total hits in page data.`);
+    // CASE 2: Search Results or Listing Page (/classic, /, etc.)
+    updateProgress("Scanning HiringCafe page for job listings...");
+    const mappedJobs = extractJobsFromListingPage();
 
-    // 1. Map raw hits
-    const mappedJobs = ssrHits.map((h) => {
-      const v = h.v5_processed_job_data || {};
-      const title = h.job_information?.title || v.core_job_title || "Software Engineer";
-      const company = v.company_name || h.company_name || "Company";
-      const location = v.formatted_workplace_location || "United States";
-      const applyUrl = h.apply_url || v.apply_url || `https://hiringcafe.com/jobs/${h.id}`;
-      const yoe = v.min_industry_and_role_yoe ?? null;
-      const seniority = v.seniority_level || "";
-      const reqSummary = v.requirements_summary || "";
-      const tools = v.technical_tools || [];
+    if (!mappedJobs.length) {
+      throw new Error("No job cards found on this page. Make sure you are on a search results page or job listing.");
+    }
 
-      return {
-        id: String(h.id),
-        title,
-        company,
-        location,
-        apply_url: applyUrl,
-        requirements_summary: reqSummary,
-        technical_tools: Array.isArray(tools) ? tools : [],
-        yoe,
-        seniority,
-        description_text: "",
-      };
-    });
+    console.log(`[Capture Queue] Found ${mappedJobs.length} job cards on page.`);
 
     const allIds = mappedJobs.map((j) => j.id);
 
-    // 2. Query backend for already captured IDs
     updateProgress(`Checking backend for duplicate jobs (${allIds.length} found)...`);
     const knownRes = await new Promise((resolve) => {
       chrome.runtime.sendMessage(
@@ -132,19 +313,43 @@ async function executeHiringCafeCapture() {
     const knownSet = new Set(knownRes.data?.known_ids || []);
     const newJobs = mappedJobs.filter((j) => !knownSet.has(j.id));
 
-    console.log(`[Capture Queue] ${mappedJobs.length} on page, ${knownSet.size} already in queue, ${newJobs.length} net new.`);
+    console.log(
+      `[Capture Queue] ${mappedJobs.length} on page, ${knownSet.size} already in queue, ${newJobs.length} net new.`
+    );
 
-    // 3. Fetch each new job's description and save it right away, so the worker can start
-    //    immediately and a closed tab doesn't lose the jobs fetched so far.
+    if (newJobs.length === 0) {
+      const allKnownMsg = `All ${mappedJobs.length} jobs on this page are already in your queue!`;
+      chrome.runtime.sendMessage({
+        type: "UPDATE_CAPTURE_STATE",
+        state: {
+          running: false,
+          statusText: allKnownMsg,
+          progress: null,
+          error: null,
+          lastResult: { added: 0, duplicates: knownSet.size, total_submitted: mappedJobs.length },
+        },
+      });
+      return { success: true, summary: { added: 0, duplicates: knownSet.size } };
+    }
+
     let added = 0;
     let duplicates = knownSet.size;
+
     for (let i = 0; i < newJobs.length; i++) {
       const job = newJobs[i];
-      const stepText = `${mappedJobs.length} on page, ${newJobs.length} new, fetching description ${i + 1}/${newJobs.length}: ${job.title} @ ${job.company}`;
+      const stepText = `${mappedJobs.length} on page, ${newJobs.length} new: fetching details ${i + 1}/${newJobs.length} for ${job.title}`;
       console.log(`[Capture Queue] ${stepText}`);
       updateProgress(stepText, { current: i + 1, total: newJobs.length });
 
-      job.description_text = await fetchJobDescription(job.id);
+      // Fetch full description and authoritative metadata
+      const details = await fetchJobDetail(job.apply_url);
+      if (details) {
+        if (details.title) job.title = details.title;
+        if (details.company) job.company = details.company;
+        if (details.location) job.location = details.location;
+        if (details.apply_url) job.apply_url = details.apply_url;
+        job.description_text = details.description_text || "";
+      }
 
       const captureRes = await new Promise((resolve) => {
         chrome.runtime.sendMessage(
@@ -157,16 +362,18 @@ async function executeHiringCafeCapture() {
           resolve
         );
       });
+
       if (!captureRes || !captureRes.success) {
         throw new Error(
           `Saved ${added} jobs, then failed: ${captureRes?.error || "could not reach Resume Maker queue API."}`
         );
       }
+
       added += captureRes.data.added;
       duplicates += captureRes.data.duplicates;
 
       if (i < newJobs.length - 1) {
-        const delay = getRandomDelay(2.0, 3.8);
+        const delay = getRandomDelay(1.5, 3.0);
         await sleep(delay);
       }
     }
@@ -201,8 +408,7 @@ async function executeHiringCafeCapture() {
   }
 }
 
-// The popup injects this script on every click; register the listener only once per page,
-// and ignore clicks while a capture is already running.
+// Register single listener per page
 if (!window.__hcCaptureListenerRegistered) {
   window.__hcCaptureListenerRegistered = true;
   let captureInFlight = false;
