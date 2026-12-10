@@ -21,8 +21,18 @@ venv/
 # Build/output
 backend/storage/generated/**
 !backend/storage/generated/.gitkeep
+backend/storage/*.db*
+*.db*
 *.pdf
 *.aux
 *.log
 *.out
 *.synctex.gz
+~$*
+*.tsbuildinfo
+
+# Scratch, conductor, generated files
+scratch/
+conductor/
+generated_resumes/
+

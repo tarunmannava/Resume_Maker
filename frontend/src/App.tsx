@@ -5,6 +5,7 @@ import {
   rewriteResume,
   analyzeJob,
   compileLatex,
+  compileDocx,
   toAbsoluteApiUrl,
   answerScreeningQuestion,
 } from "./lib/api";
@@ -13,181 +14,11 @@ import type {
   RewriteMode,
   RewriteResponse,
   CompileResponse,
+  QueueJob,
 } from "./lib/api";
+import { sampleResume } from "./lib/constants";
+import { JobQueueDashboard } from "./components/JobQueueDashboard";
 import "./styles.css";
-
-const sampleResume = `%-------------------------
-% Tarun Mannava - Resume in LaTeX
-%-------------------------
-
-\\documentclass[a4paper,11pt]{article}
-
-\\usepackage{latexsym}
-\\usepackage[empty]{fullpage}
-\\usepackage{titlesec}
-\\usepackage{marvosym}
-\\usepackage[usenames,dvipsnames]{color}
-\\usepackage{verbatim}
-\\usepackage{enumitem}
-\\usepackage[hidelinks]{hyperref}
-\\usepackage{fancyhdr}
-\\usepackage[english]{babel}
-\\usepackage{tabularx}
-\\usepackage{mathptmx}
-\\usepackage{geometry}
-\\usepackage{setspace}
-
-% Standardized thin margins to maximize space safely
-\\geometry{
-  a4paper,
-  top=0.35in,
-  bottom=0.35in,
-  left=0.4in,
-  right=0.4in
-}
-
-\\setstretch{1.0}
-
-\\pagestyle{fancy}
-\\fancyhf{}
-\\fancyfoot{}
-\\renewcommand{\\headrulewidth}{0pt}
-\\renewcommand{\\footrulewidth}{0pt}
-
-\\urlstyle{same}
-\\raggedbottom
-\\raggedright
-\\setlength{\\tabcolsep}{0in}
-
-% Further reduced section gap (pulled up higher, tighter below the rule)
-\\titleformat{\\section}{
-  \\vspace{-10pt}\\scshape\\raggedright\\large
-}{}{0em}{}[\\color{black}\\titlerule \\vspace{-7pt}]
-
-\\newcommand{\\resumeItem}[1]{
-  \\item\\small{#1}
-}
-
-\\newcommand{\\resumeSubheading}[4]{
-  \\vspace{0pt}\\item
-    \\begin{tabular*}{1.0\\textwidth}[t]{l@{\\extracolsep{\\fill}}r}
-      \\textbf{#1} $|$ \\textit{\\small#2} & \\small #3 - #4 \\\\
-    \\end{tabular*}\\vspace{1pt}
-}
-
-\\newcommand{\\resumeProjectHeading}[1]{
-  \\vspace{0pt}\\item
-    \\begin{tabular*}{1.0\\textwidth}{l@{\\extracolsep{\\fill}}r}
-      \\textbf{#1} \\\\
-    \\end{tabular*}\\vspace{1pt}
-}
-
-% Alias for rewriter compatibility (optional second arg = tech stack, ignored in PDF layout)
-\\newcommand{\\resumeProject}[2]{\\resumeProjectHeading{#1}}
-
-% Set all list spacing to strictly 0pt
-\\newcommand{\\resumeSubHeadingListStart}{\\begin{itemize}[leftmargin=0in, label={}, itemsep=0pt, parsep=0pt, topsep=0pt, partopsep=0pt]}
-\\newcommand{\\resumeSubHeadingListEnd}{\\end{itemize}}
-
-\\newcommand{\\resumeItemListStart}{\\begin{itemize}[leftmargin=0.15in, itemsep=0pt, parsep=0pt, topsep=0pt, partopsep=0pt, label=$\\bullet$]}
-\\newcommand{\\resumeItemListEnd}{\\end{itemize}\\vspace{2pt}}
-
-%-------------------------------------------
-\\begin{document}
-
-%---------- HEADING ----------
-\\begin{center}
-  {\\Huge \\textbf{Tarun Mannava}} \\\\[4pt]
-  \\small
-  Tampa, FL \\quad $|$ \\quad
-  +1 (656) 203-7074 \\quad $|$ \\quad
-  \\href{mailto:mannava.tarun34@gmail.com}{mannava.tarun34@gmail.com} \\quad $|$ \\quad
-  \\href{https://linkedin.com/in/tarunmannava}{LinkedIn} \\quad $|$ \\quad
-  \\href{https://github.com/tarunmannava}{GitHub}
-\\end{center}
-
-\\vspace{-10pt}
-
-%---------- EDUCATION ----------
-\\section{EDUCATION}
-\\resumeSubHeadingListStart
-  \\resumeSubheading
-    {University of South Florida, Tampa, United States}{Master of Science, Computer Science}{Aug 2024}{May 2026}
-\\resumeSubHeadingListEnd
-
-%---------- EXPERIENCE ----------
-\\section{EXPERIENCE}
-\\resumeSubHeadingListStart
-
-  \\resumeSubheading
-    {University of South Florida}{Graduate Researcher - Full-Stack AI Platform}{Jan 2025}{Present}
-  \\resumeItemListStart
-    \\resumeItem{Architected and shipped an AI-powered biomedical learning platform end-to-end, designing product architecture, building all 13 interactive modules, and enabling active use by USF SHIELD Lab students and instructors.}
-    \\resumeItem{Built the production frontend in \\textbf{React} and \\textbf{TypeScript}, delivering adaptive student exercises and instructor curriculum tools used across multiple course workflows.}
-    \\resumeItem{Developed \\textbf{Node.js} backend services and integrated a 20B-parameter LLM via the \\textbf{Groq API}, supporting 60+ concurrent users with sub-2s response latency for model-comparison and AI-assisted learning flows.}
-    \\resumeItem{Designed \\textbf{PostgreSQL} schemas for authentication, progress tracking, and role-based learning analytics, supporting multi-role access patterns across student, instructor, and researcher personas.}
-    \\resumeItem{Implemented shared TypeScript contracts and validation across frontend and backend services, reducing integration defects by 30\\% and accelerating feature delivery across sprint cycles.}
-    \\resumeItem{Translated researcher and student feedback into production releases on 2-week iteration cycles, shipping 8+ major module updates without disrupting live classroom usage.}
-  \\resumeItemListEnd
-
-  \\resumeSubheading
-    {Cognizant Technology Solutions}{Software Development Engineer}{Feb 2022}{Aug 2024}
-  \\resumeItemListStart
-    \\resumeItem{Developed customer-facing \\textbf{Java/Spring Boot} REST APIs for registration, validation, and authentication workflows supporting \\textbf{20K+ hourly peak transactions} across customer onboarding and account management.}
-    \\resumeItem{Implemented business rules and input-validation services in \\textbf{Java} and \\textbf{SQL}, reducing downstream processing errors by 18\\% across high-volume registration flows.}
-    \\resumeItem{Leveraged \\textbf{Redis} for session and token caching on authentication endpoints, improving p95 response times by 30\\% and lowering database load on hot read paths.}
-    \\resumeItem{Designed integrations with \\textbf{MongoDB} and \\textbf{SQL Server} for customer profile and transactional data, supporting reliable reads/writes under peak onboarding traffic.}
-    \\resumeItem{Standardized REST request/response contracts across microservices, cutting frontend-backend integration defects by 25\\% and improving release stability for consuming teams.}
-    \\resumeItem{Built automated test coverage with \\textbf{JUnit} and \\textbf{Cucumber}, reaching 70\\% backend coverage and reducing production regressions on critical auth paths.}
-  \\resumeItemListEnd
-
-\\resumeSubHeadingListEnd
-
-%---------- PROJECTS ----------
-\\section{PROJECTS}
-\\resumeSubHeadingListStart
-
-  \\resumeProjectHeading{Centralized Prompt Registry for Clinical AI Experimentation}
-  \\resumeItemListStart
-    \\resumeItem{Developed a centralized prompt registry microservice for clinical LLM applications, supporting versioning, rollback, and dynamic rendering across 40+ production AI workflows.}
-    \\resumeItem{Implemented real-time A/B experimentation infrastructure for OpenAI and Gemini models on treatment-recommendation tasks, improving winning-variant selection speed by 3x.}
-    \\resumeItem{Built observability dashboards tracking latency, token throughput, cost, and generation quality, reducing mean time to detect anomalies by 40\\%.}
-    \\resumeItem{Designed canary traffic routing for production prompt rollouts, enabling zero-downtime updates across 12 prompt families in a healthcare environment.}
-  \\resumeItemListEnd
-
-  \\resumeProjectHeading{Scalable LLM Infrastructure for Clinical Note Summarization}
-  \\resumeItemListStart
-    \\resumeItem{Containerized and orchestrated open-source LLM inference services on \\textbf{AWS} with GPU autoscaling, supporting 10x traffic spikes without manual intervention for clinical note summarization.}
-    \\resumeItem{Implemented Infrastructure-as-Code with \\textbf{Terraform} and \\textbf{GitHub Actions} CI/CD, reducing environment provisioning time from 4 hours to 25 minutes.}
-    \\resumeItem{Integrated \\textbf{Prometheus} and \\textbf{Grafana} monitoring, achieving 99.9\\% uptime across production AI inference workloads.}
-    \\resumeItem{Optimized inference via quantization and distributed serving, increasing throughput by 2.4x while holding p95 latency under 800ms.}
-  \\resumeItemListEnd
-
-\\resumeSubHeadingListEnd
-
-%---------- SKILLS ----------
-\\section{SKILLS}
-\\begin{itemize}[leftmargin=0in, label={}, itemsep=0pt, parsep=0pt, topsep=0pt, partopsep=0pt]
-  \\small{\\item{
-    \\textbf{Languages:} TypeScript $|$ Python $|$ Java $|$ SQL \\\\[1pt]
-    \\textbf{Frontend \\& Backend:} React $|$ Next.js $|$ HTML/CSS $|$ Node.js $|$ Express.js $|$ Spring Boot $|$ FastAPI $|$ REST APIs $|$ Microservices \\\\[1pt]
-    \\textbf{Data \\& Cloud:} PostgreSQL $|$ MongoDB $|$ Redis $|$ SQL Server $|$ AWS $|$ Docker $|$ Jenkins $|$ GitHub Actions $|$ Linux \\\\[1pt]
-    \\textbf{AI \\& Observability:} LangChain $|$ LLM Integration $|$ Prompt Engineering $|$ Prometheus $|$ Grafana \\\\[1pt]
-    \\textbf{Testing:} Jest $|$ Cypress $|$ JUnit \\\\[1pt]
-    \\textbf{Programming Concepts:} APIs $|$ OOP
-  }}
-\\end{itemize}
-
-%---------- CERTIFICATIONS ----------
-\\section{CERTIFICATIONS}
-\\begin{itemize}[leftmargin=0in, label={}, itemsep=0pt, parsep=0pt, topsep=0pt, partopsep=0pt]
-  \\small{\\item{
-    \\textbf{AWS Certified Cloud Practitioner} - Amazon, Nov 2023
-  }}
-\\end{itemize}
-
-%-------------------------------------------
-\\end{document}`;
 
 const sampleJob = `Required: Python, Django, PostgreSQL, REST APIs, AWS.
 Preferred: React or Angular, Docker, CI/CD.
@@ -416,7 +247,10 @@ export default function App() {
   const [companyContext, setCompanyContext] = useState("");
   const [selectedIndustry, setSelectedIndustry] = useState("Don't know");
   const [customIndustry, setCustomIndustry] = useState("");
-  const [selectedRoleCategory, setSelectedRoleCategory] = useState("Software Engineer");
+  const [selectedRoleCategory, setSelectedRoleCategory] = useState("Java Developer");
+  const [selectedStackOverride, setSelectedStackOverride] = useState<
+    "auto" | "dotnet" | "java" | "node" | "python" | "ai"
+  >("auto");
   const [detectedIndustry, setDetectedIndustry] = useState<string | null>(null);
   const [detectedRoleCategory, setDetectedRoleCategory] = useState<string | null>(null);
   const [showIndustryWarning, setShowIndustryWarning] = useState(false);
@@ -424,13 +258,16 @@ export default function App() {
   const [compiling, setCompiling] = useState(false);
   const [compileResult, setCompileResult] = useState<CompileResponse | null>(null);
   const [compileError, setCompileError] = useState<string | null>(null);
+  const [exportingDocx, setExportingDocx] = useState(false);
+  const [docxResult, setDocxResult] = useState<CompileResponse | null>(null);
+  const [docxError, setDocxError] = useState<string | null>(null);
   const [extraNotes, setExtraNotes] = useState(
     "Keep it ATS friendly and preserve LaTeX structure.",
   );
   const [confirmedSkills, setConfirmedSkills] = useState("");
   const [bannedSkills, setBannedSkills] = useState("");
   const [rewriteMode, setRewriteMode] = useState<RewriteMode>("transferable");
-  const [targetThreshold, setTargetThreshold] = useState(75);
+  const [targetThreshold, setTargetThreshold] = useState(100);
   const [alignTitles, setAlignTitles] = useState(false);
   const [result, setResult] = useState<RewriteResponse | null>(null);
   const [backendOnline, setBackendOnline] = useState<boolean | null>(null);
@@ -440,6 +277,27 @@ export default function App() {
   const [selectedMissingSkills, setSelectedMissingSkills] = useState<string[]>(
     [],
   );
+  const [mainTab, setMainTab] = useState<"queue" | "studio">("queue");
+
+  function handleOpenInStudio(job: QueueJob) {
+    if (job.description_text) {
+      setJobDescription(job.description_text);
+    }
+    if (job.company) {
+      setCompanyName(job.company);
+    }
+    if (job.title) {
+      setRoleName(job.title);
+    }
+    if (
+      job.primary_stack &&
+      ["dotnet", "java", "node", "python", "ai"].includes(job.primary_stack)
+    ) {
+      setSelectedStackOverride(job.primary_stack as any);
+    }
+    setMainTab("studio");
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
 
   async function handleAnalyzeJob() {
     if (jobDescription.trim().length < 20 || analyzingJob) return;
@@ -451,11 +309,11 @@ export default function App() {
       });
       setDetectedIndustry(response.detected_industry);
       setDetectedRoleCategory(response.detected_role_category);
-      
+
       if (response.detected_role_category) {
         setSelectedRoleCategory(response.detected_role_category);
       }
-      
+
       if (response.detected_industry) {
         setSelectedIndustry(response.detected_industry);
         setShowIndustryWarning(false);
@@ -478,13 +336,22 @@ export default function App() {
     try {
       const res = await compileLatex({
         latex_code: result.rewritten_latex,
-        candidate_name: candidateName || "Resume",
-        company_name: companyName || "General",
-        role_name: roleName || "Position",
+        candidate_name: candidateName.trim() || "TarunMannava",
+        company_name: "",
+        role_name: roleName.trim() || "SoftwareEngineer",
       });
       setCompileResult(res);
       if (res.success && res.pdf_download_url) {
-        window.open(toAbsoluteApiUrl(res.pdf_download_url), "_blank");
+        const namePart = candidateName.trim() ? candidateName.trim().replace(/\s+/g, "") : "TarunMannava";
+        const rolePart = roleName.trim() ? roleName.trim().replace(/\s+/g, "") : "SoftwareEngineer";
+        const link = document.createElement("a");
+        link.href = toAbsoluteApiUrl(res.pdf_download_url);
+        link.download = `${namePart}_${rolePart}.pdf`;
+        document.body.appendChild(link);
+        link.click();
+        setTimeout(() => {
+          document.body.removeChild(link);
+        }, 150);
       } else if (!res.success) {
         setCompileError(res.errors.join("\n"));
       }
@@ -495,16 +362,57 @@ export default function App() {
     }
   }
 
-  function downloadTex() {
+  async function handleExportDocx() {
     if (!result?.rewritten_latex) return;
-    const blob = new Blob([result.rewritten_latex], { type: "text/plain;charset=utf-8" });
+    setExportingDocx(true);
+    setDocxError(null);
+    try {
+      const namePart = candidateName.trim() ? candidateName.trim().replace(/\s+/g, "") : "TarunMannava";
+      const rolePart = roleName.trim() ? roleName.trim().replace(/\s+/g, "") : "SoftwareEngineer";
+      const docxFilename = `${namePart}_${rolePart}.docx`;
+
+      const res = await compileDocx({
+        latex_code: result.rewritten_latex,
+        candidate_name: candidateName.trim() || "TarunMannava",
+        company_name: companyName.trim() || "",
+        role_name: roleName.trim() || "SoftwareEngineer",
+      });
+      setDocxResult(res);
+      if (res.success && res.docx_download_url) {
+        const link = document.createElement("a");
+        link.href = toAbsoluteApiUrl(res.docx_download_url);
+        link.download = docxFilename;
+        document.body.appendChild(link);
+        link.click();
+        setTimeout(() => {
+          document.body.removeChild(link);
+        }, 150);
+      } else if (!res.success) {
+        setDocxError(res.errors.join("\n") || "Failed to generate DOCX");
+      }
+    } catch (caught) {
+      setDocxError(caught instanceof Error ? caught.message : "DOCX export error");
+    } finally {
+      setExportingDocx(false);
+    }
+  }
+
+  function downloadTex() {
+    const textToDownload = result?.rewritten_latex || resumeLatex;
+    if (!textToDownload) return;
+    const blob = new Blob([textToDownload], { type: "text/plain;charset=utf-8" });
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = url;
-    const safeName = candidateName ? candidateName.replace(/\s+/g, "_") : "Resume";
-    link.download = `${safeName}.tex`;
+    const namePart = candidateName.trim() ? candidateName.trim().replace(/\s+/g, "") : "TarunMannava";
+    const rolePart = roleName.trim() ? roleName.trim().replace(/\s+/g, "") : "SoftwareEngineer";
+    link.download = `${namePart}_${rolePart}.tex`;
+    document.body.appendChild(link);
     link.click();
-    URL.revokeObjectURL(url);
+    setTimeout(() => {
+      document.body.removeChild(link);
+      URL.revokeObjectURL(url);
+    }, 150);
   }
 
   useEffect(() => {
@@ -545,6 +453,7 @@ export default function App() {
         align_titles: alignTitles,
         selected_industry: selectedIndustry === "Other" ? customIndustry : selectedIndustry,
         selected_role_category: selectedRoleCategory,
+        selected_stack_override: selectedStackOverride === "auto" ? null : selectedStackOverride,
       });
       setResult(response);
     } catch (caught) {
@@ -559,7 +468,7 @@ export default function App() {
     await navigator.clipboard.writeText(result.rewritten_latex);
     setCopied(true);
   }
-  
+
   function toggleMissingSkill(term: string) {
     setSelectedMissingSkills((prev) =>
       prev.includes(term) ? prev.filter((t) => t !== term) : [...prev, term],
@@ -573,12 +482,11 @@ export default function App() {
   return (
     <main className="page-shell">
       <header className="hero">
-        <div>
-          <p className="eyebrow">ATS LaTeX Resume Rewriter</p>
-          <h1>Paste a job description and your current resume.</h1>
+        <div className="hero-copy">
+          <p className="eyebrow">Resume Maker · ATS workspace</p>
+          <h1>Turn a job description into a stronger, honest resume.</h1>
           <p>
-            The frontend sends both to your FastAPI backend, which uses Gemini
-            to rewrite the resume and return LaTeX plus a keyword report.
+            Add the role and your LaTeX source, then rewrite, review the fit, and export when everything looks right.
           </p>
         </div>
         <div
@@ -593,44 +501,96 @@ export default function App() {
         </div>
       </header>
 
-      <form className="grid" onSubmit={handleSubmit}>
-        <section className="card editor-card">
-          <div className="section-heading">
-            <h2>Job Description</h2>
-            <div style={{ display: "flex", gap: "10px", alignItems: "center" }}>
-              <button
-                type="button"
-                className="secondary"
-                style={{ padding: "6px 12px", borderRadius: "8px", fontSize: "12px" }}
-                onClick={handleAnalyzeJob}
-                disabled={jobDescription.length < 20 || analyzingJob}
-              >
-                {analyzingJob ? "Analyzing..." : "Detect Role & Industry"}
-              </button>
-              <span>{jobDescription.length} chars</span>
-            </div>
-          </div>
-          <textarea
-            value={jobDescription}
-            onChange={(event) => setJobDescription(event.target.value)}
-            onBlur={handleAnalyzeJob}
-            placeholder="Paste the job description here..."
-          />
-        </section>
+      <nav className="main-tab-nav" aria-label="Main Navigation">
+        <button
+          type="button"
+          className={`main-tab-btn ${mainTab === "queue" ? "active" : ""}`}
+          onClick={() => setMainTab("queue")}
+        >
+          <span>🎯</span> Job Radar &amp; Queue
+        </button>
+        <button
+          type="button"
+          className={`main-tab-btn ${mainTab === "studio" ? "active" : ""}`}
+          onClick={() => setMainTab("studio")}
+        >
+          <span>📝</span> Manual Rewriter Studio
+        </button>
+      </nav>
 
-        <section className="card editor-card">
-          <div className="section-heading">
-            <h2>Current LaTeX Resume</h2>
-            <span>{resumeLatex.length} chars</span>
-          </div>
-          <textarea
-            value={resumeLatex}
-            onChange={(event) => setResumeLatex(event.target.value)}
-          />
-        </section>
+      {mainTab === "queue" ? (
+        <JobQueueDashboard onOpenInStudio={handleOpenInStudio} />
+      ) : (
+        <>
+          <div className="workflow-bar" aria-label="Resume workflow">
+        <div className={`workflow-step active`}>
+          <span>01</span>
+          <div><strong>Prepare</strong><small>Job + resume</small></div>
+        </div>
+        <div className={`workflow-line ${result ? "complete" : ""}`} />
+        <div className={`workflow-step ${result ? "active" : ""}`}>
+          <span>02</span>
+          <div><strong>Rewrite</strong><small>Evidence-led edits</small></div>
+        </div>
+        <div className={`workflow-line ${result ? "complete" : ""}`} />
+        <div className={`workflow-step ${result ? "active" : ""}`}>
+          <span>03</span>
+          <div><strong>Review</strong><small>ATS fit + export</small></div>
+        </div>
+      </div>
+
+      <form className="workspace" onSubmit={handleSubmit}>
+        <div className="editor-grid">
+          <section className="card editor-card job-editor">
+            <div className="section-heading">
+              <div>
+                <span className="section-kicker">Step 1</span>
+                <h2>Job description</h2>
+              </div>
+              <div className="editor-tools">
+                <button
+                  type="button"
+                  className="secondary"
+                  style={{ padding: "6px 12px", borderRadius: "8px", fontSize: "12px" }}
+                  onClick={handleAnalyzeJob}
+                  disabled={jobDescription.length < 20 || analyzingJob}
+                >
+                  {analyzingJob ? "Analyzing..." : "Detect Role & Industry"}
+                </button>
+                <span className="editor-count">{jobDescription.length.toLocaleString()} chars</span>
+              </div>
+            </div>
+            <textarea
+              value={jobDescription}
+              onChange={(event) => setJobDescription(event.target.value)}
+              onBlur={handleAnalyzeJob}
+              placeholder="Paste the job description here..."
+            />
+          </section>
+
+          <section className="card editor-card resume-editor">
+            <div className="section-heading">
+              <div>
+                <span className="section-kicker">Step 2</span>
+                <h2>Current LaTeX resume</h2>
+              </div>
+              <span className="editor-count">{resumeLatex.length.toLocaleString()} chars</span>
+            </div>
+            <textarea
+              value={resumeLatex}
+              onChange={(event) => setResumeLatex(event.target.value)}
+            />
+          </section>
+        </div>
 
         <section className="card settings-card">
-          <h2>Rewrite Settings</h2>
+          <div className="settings-header">
+            <div>
+              <span className="section-kicker">Controls</span>
+              <h2>Rewrite settings</h2>
+            </div>
+            <p className="muted">Keep the defaults, or tune the rewrite for a specific application.</p>
+          </div>
 
           {showIndustryWarning && (
             <div className="warning" style={{ margin: "0 0 14px 0", fontSize: "14px" }}>
@@ -685,16 +645,44 @@ export default function App() {
               </select>
             </label>
             <label>
-              Role Category
+              Target Role Focus
               <select
                 value={selectedRoleCategory}
                 onChange={(event) => setSelectedRoleCategory(event.target.value)}
               >
-                <option value="Software Engineer">Software Engineer</option>
-                <option value="AI Engineer">AI Engineer</option>
-                <option value="AI Support">AI Support / Infra</option>
-                <option value="ML Engineer">ML Engineer</option>
+                <option value="Java Developer">Java Developer</option>
+                <option value="AI Engineer / Software Engineer">AI Engineer / Software Engineer</option>
               </select>
+            </label>
+            <label style={{ gridColumn: "span 2" }}>
+              Target Tech Stack Override
+              <div style={{ display: "flex", gap: "8px", marginTop: "4px", flexWrap: "wrap" }}>
+                {(["auto", "dotnet", "java", "node", "python", "ai"] as const).map((stack) => (
+                  <button
+                    key={stack}
+                    type="button"
+                    className={selectedStackOverride === stack ? "primary" : "secondary"}
+                    style={{
+                      padding: "4px 12px",
+                      borderRadius: "6px",
+                      fontSize: "12px",
+                    }}
+                    onClick={() => setSelectedStackOverride(stack)}
+                  >
+                    {stack === "auto"
+                      ? "⚡ Auto-Detect"
+                      : stack === "dotnet"
+                        ? ".NET / C#"
+                        : stack === "java"
+                          ? "Java / Spring"
+                          : stack === "node"
+                            ? "Node / React"
+                            : stack === "ai"
+                              ? "AI / ML"
+                              : "Python / FastAPI"}
+                  </button>
+                ))}
+              </div>
             </label>
             <label>
               Company Industry
@@ -785,9 +773,16 @@ export default function App() {
               onChange={(event) => setExtraNotes(event.target.value)}
             />
           </label>
-          <button disabled={!canSubmit} type="submit">
-            {loading ? "Rewriting..." : "Rewrite Resume"}
-          </button>
+          <div className="submit-row">
+            <div>
+              <strong>{loading ? "Working on your resume…" : "Ready to rewrite?"}</strong>
+              <span className="muted">The original document stays unchanged until you review the result.</span>
+            </div>
+            <button className="primary-action" disabled={!canSubmit} type="submit">
+              {loading ? "Rewriting…" : "Rewrite resume"}
+              <span aria-hidden="true">→</span>
+            </button>
+          </div>
           {error && <p className="error">{error}</p>}
         </section>
       </form>
@@ -811,6 +806,14 @@ export default function App() {
               </span>
             </div>
             <div className="button-row">
+              <button
+                type="button"
+                style={{ background: "#2563eb", color: "#fff", fontWeight: 600 }}
+                onClick={handleExportDocx}
+                disabled={exportingDocx}
+              >
+                {exportingDocx ? "Exporting DOCX..." : "📝 Download Word (.docx)"}
+              </button>
               <button type="button" className="secondary" onClick={downloadTex}>
                 Download .tex
               </button>
@@ -827,54 +830,76 @@ export default function App() {
             </section>
             <div className="report-stack">
               <section className="card small-card">
-                <h3>PDF Compilation</h3>
-                <div style={{ display: "grid", gap: "10px" }}>
-                  <button 
-                    type="button" 
-                    onClick={handleCompile} 
-                    disabled={compiling}
-                    style={{ background: "#177a3d" }}
-                  >
-                    {compiling ? "Compiling PDF..." : "Compile LaTeX to PDF"}
-                  </button>
-                  
-                  {compileError && (
-                    <div className="error" style={{ fontSize: "14px", marginTop: "8px" }}>
-                      <strong>Compile Error:</strong>
-                      <pre style={{ whiteSpace: "pre-wrap", margin: "4px 0 0 0", maxHeight: "150px", overflow: "auto", fontSize: "12px", fontFamily: "monospace" }}>
-                        {compileError}
-                      </pre>
-                    </div>
-                  )}
+                <h3>Document Export</h3>
+                <div style={{ display: "grid", gap: "12px" }}>
+                  {/* DOCX Export Button */}
+                  <div>
+                    <button
+                      type="button"
+                      onClick={handleExportDocx}
+                      disabled={exportingDocx}
+                      style={{ background: "#2563eb", width: "100%", fontWeight: 600 }}
+                    >
+                      {exportingDocx ? "Exporting DOCX..." : "📝 Export & Download Word (.docx)"}
+                    </button>
+                    {docxError && (
+                      <div className="error" style={{ fontSize: "13px", marginTop: "6px" }}>
+                        <strong>DOCX Error:</strong> {docxError}
+                      </div>
+                    )}
+                    {docxResult?.success && docxResult.docx_download_url && (
+                      <div style={{ color: "#177a3d", fontSize: "13px", marginTop: "6px" }}>
+                        ✓ DOCX generated! <a href={toAbsoluteApiUrl(docxResult.docx_download_url)} download={`${candidateName.trim().replace(/\s+/g, "") || "TarunMannava"}_${roleName.trim().replace(/\s+/g, "") || "SoftwareEngineer"}.docx`} style={{ fontWeight: "bold", color: "#2563eb" }}>Click here to re-download</a>
+                      </div>
+                    )}
+                  </div>
 
-                  {compileResult && (
-                    <div style={{ fontSize: "14px", marginTop: "8px" }}>
-                      {compileResult.success ? (
-                        <div style={{ color: "#177a3d" }}>
-                          ✓ PDF Compiled successfully! 
-                          {compileResult.pdf_download_url && (
-                            <a 
-                              href={toAbsoluteApiUrl(compileResult.pdf_download_url)} 
-                              target="_blank" 
-                              rel="noreferrer"
-                              style={{ display: "block", marginTop: "6px", fontWeight: "bold", color: "#5164ff" }}
-                            >
-                              Download PDF File
-                            </a>
-                          )}
-                        </div>
-                      ) : (
-                        <div className="error">
-                          <strong>Compilation Failed:</strong>
-                          <ul style={{ margin: "4px 0 0 0", paddingLeft: "20px", fontSize: "12px" }}>
-                            {compileResult.errors.map((err: string, i: number) => (
-                              <li key={i}>{err}</li>
-                            ))}
-                          </ul>
-                        </div>
-                      )}
-                    </div>
-                  )}
+                  <hr style={{ border: 0, borderTop: "1px solid #333", margin: "4px 0" }} />
+
+                  {/* PDF Compile Button */}
+                  <div>
+                    <button
+                      type="button"
+                      onClick={handleCompile}
+                      disabled={compiling}
+                      style={{ background: "#177a3d", width: "100%", fontWeight: 600 }}
+                    >
+                      {compiling ? "Compiling PDF..." : "📄 Compile & Download PDF (.pdf)"}
+                    </button>
+
+                    {compileError && (
+                      <div className="error" style={{ fontSize: "13px", marginTop: "6px" }}>
+                        <strong>Compile Error:</strong>
+                        <pre style={{ whiteSpace: "pre-wrap", margin: "4px 0 0 0", maxHeight: "150px", overflow: "auto", fontSize: "12px", fontFamily: "monospace" }}>
+                          {compileError}
+                        </pre>
+                      </div>
+                    )}
+
+                    {compileResult && (
+                      <div style={{ fontSize: "13px", marginTop: "6px" }}>
+                        {compileResult.success && compileResult.pdf_download_url ? (
+                          <div style={{ color: "#177a3d" }}>
+                            ✓ PDF Compiled! <a href={toAbsoluteApiUrl(compileResult.pdf_download_url)} download={`${candidateName.trim().replace(/\s+/g, "") || "TarunMannava"}_${roleName.trim().replace(/\s+/g, "") || "SoftwareEngineer"}.pdf`} target="_blank" rel="noreferrer" style={{ fontWeight: "bold", color: "#2563eb" }}>Click here to re-download PDF</a>
+                          </div>
+                        ) : null}
+                      </div>
+                    )}
+                  </div>
+
+                  <hr style={{ border: 0, borderTop: "1px solid #333", margin: "4px 0" }} />
+
+                  {/* LaTeX .tex Download Button */}
+                  <div>
+                    <button
+                      type="button"
+                      onClick={downloadTex}
+                      className="secondary"
+                      style={{ width: "100%", fontWeight: 600 }}
+                    >
+                      📥 Download LaTeX Source (.tex)
+                    </button>
+                  </div>
                 </div>
               </section>
               <KeywordTable
@@ -914,6 +939,8 @@ export default function App() {
             </div>
           </div>
         </section>
+      )}
+        </>
       )}
 
     </main>
